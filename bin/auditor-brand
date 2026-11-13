@@ -1,0 +1,64 @@
+#!/usr/bin/env python3
+"""Rename the user-facing product from "Sure" to "Auditor".
+
+Idempotent: re-run after merging upstream Sure changes, then commit.
+  bin/auditor-brand          # rewrite text + regenerate icons (icons need macOS `swift`)
+  bin/auditor-brand --text   # text only
+
+Only user-visible strings change. Code identifiers (Sure.version, CSS classes,
+GitHub links to we-promise/sure) are left alone so upstream merges stay clean.
+"""
+import pathlib, re, subprocess, sys
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+NAME = "Auditor"
+
+def sub_file(path, pairs):
+    p = ROOT / path
+    s = p.read_text()
+    new = s
+    for a, b in pairs:
+        new = re.sub(a, b, new) if isinstance(a, re.Pattern) else new.replace(a, b)
+    if new != s:
+        p.write_text(new)
+        print("updated", path)
+
+# 1. Product + brand name defaults (also used in page titles, PWA manifest, emails).
+sub_file("config/initializers/brand.rb", [
+    ('ENV.fetch("PRODUCT_NAME", "Sure")', f'ENV.fetch("PRODUCT_NAME", "{NAME}")'),
+    ('ENV.fetch("BRAND_NAME", "FOSS")', 'ENV.fetch("BRAND_NAME", "")'),
+])
+
+# 2. English locale values: the capitalised word "Sure" (never "make sure").
+#    Skip YAML keys and anything inside URLs / %{interpolations}.
+word = re.compile(r"(?<![\w/.-])Sure(?=('s|’s)?\b)(?![\w/-])")
+for f in sorted((ROOT / "config/locales").rglob("*en.yml")):
+    lines = f.read_text().splitlines(keepends=True)
+    changed = False
+    for i, line in enumerate(lines):
+        m = re.match(r"^(\s*(?:-\s+)?[\w\"'.-]+:\s?)(.*)$", line, re.S)
+        head, val = (m.group(1), m.group(2)) if m else ("", line)
+        if "Sure" not in val:
+            continue
+        new_val = word.sub(NAME, val)
+        if new_val != val:
+            lines[i] = head + new_val
+            changed = True
+    if changed:
+        f.write_text("".join(lines))
+        print("updated", f.relative_to(ROOT))
+
+# 3. Hard-coded view text.
+sub_file("app/views/layouts/shared/_footer.html.erb", [
+    ("<%= brand_name %> <%= product_name %> (community fork of Maybe Finance)",
+     "<%= product_name %> (built on Sure, a community fork of Maybe Finance)"),
+])
+sub_file("app/views/layouts/doorkeeper/application.html.erb", [("Sure Authorization", f"{NAME} Authorization")])
+sub_file("app/views/impersonation_sessions/_approval_bar.html.erb", [
+    ("Sure support staff", f"{NAME} support staff"),
+    ("the Sure Finances team", f"the {NAME} team"),
+])
+
+# 4. Logos and icons.
+if "--text" not in sys.argv:
+    subprocess.run(["swift", str(ROOT / "bin/auditor-brand-icons.swift"), str(ROOT)], check=True)

@@ -106,8 +106,8 @@ en:
         save_credentials: Save credentials
         step_1_html: "Create an app at %{link} and copy its client ID and secret."
         step_2_html: "Add %{callback_url} to the app's Allowed redirect URIs."
-        step_3: Save the credentials below, then connect a bank. Sure imports full history in the few minutes after you approve access.
-        step_4: UK banks ask you to reconnect every 90 days; Sure shows a Reconnect button before access expires.
+        step_3: Save the credentials below, then connect a bank. Auditor imports full history in the few minutes after you approve access.
+        step_4: UK banks ask you to reconnect every 90 days; Auditor shows a Reconnect button before access expires.
         sync: Sync
         syncing: Syncing...
         update_credentials: Update credentials

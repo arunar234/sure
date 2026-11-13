@@ -8,7 +8,7 @@ en:
   sharesight_accounts:
     settings_fields:
       title: Sharesight cash and dividends
-      description: Choose where this portfolio's cash and dividends live, so Sure doesn't count them twice.
+      description: Choose where this portfolio's cash and dividends live, so Auditor doesn't count them twice.
       cash_mode: Cash
       cash_modes:
         broker: Held by the broker
@@ -75,7 +75,7 @@ en:
       setup_accounts: Set up portfolios
       delete: Delete
       accounts_need_setup: Portfolios need setup
-      accounts_need_setup_description: Your Sharesight portfolios need to be linked to Sure accounts.
+      accounts_need_setup_description: Your Sharesight portfolios need to be linked to Auditor accounts.
       no_accounts_discovered: No Sharesight portfolios discovered yet.
       no_accounts_discovered_description: Run a sync after saving your API client to discover your portfolios.
     setup_accounts:
@@ -91,7 +91,7 @@ en:
       status:
         fetching_accounts: Fetching portfolios from Sharesight...
         no_accounts_found_title: No portfolios found.
-        no_accounts_found_description: Sure could not find any Sharesight portfolios. Check that your API client is valid.
+        no_accounts_found_description: Auditor could not find any Sharesight portfolios. Check that your API client is valid.
       available_accounts:
         title: Available portfolios
         account_type_investment: Investment

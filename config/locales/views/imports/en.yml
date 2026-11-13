@@ -65,7 +65,7 @@ en:
         balance_column: Balance today
         import_label: "Import %{name}"
         destination_label: "Where to import %{name}"
-        name_label: "Name in Sure for %{name}"
+        name_label: "Name in Auditor for %{name}"
         monarch_name: "In Monarch: %{name}"
         type_label: "Type of %{name}"
         status_label: "%{name} is open"
@@ -136,7 +136,7 @@ en:
         account_label: Account
         name_label: Name
         note_label: Note
-        no_security_provider_warning: The security prices provider is not configured.  Your trade imports will work, but Sure will not backfill price history.  Please go to your settings to configure this.
+        no_security_provider_warning: The security prices provider is not configured.  Your trade imports will work, but Auditor will not backfill price history.  Please go to your settings to configure this.
         date_format_label: Date format
         apply_configuration: Apply configuration
       category_import:
@@ -298,7 +298,7 @@ en:
         hint_html: Upload the <strong>all.ndjson</strong> file from your data export ZIP
         ndjson_invalid: Must be valid NDJSON with at least one record
   imports:
-    configuration_locked: "This import's data is already in Sure, so its files and choices can't change. Try again to finish it, or delete it to start over."
+    configuration_locked: "This import's data is already in Auditor, so its files and choices can't change. Try again to finish it, or delete it to start over."
     mapping_labels:
       account_type: "Account Type"
       account: "Account"
@@ -418,7 +418,7 @@ en:
       merchant_import: "Merchant import"
       pdf_import: "PDF import"
       document_import: "Document import"
-      sure_import: "Sure import"
+      sure_import: "Auditor import"
     steps:
       upload: Upload
       accounts: Accounts
@@ -455,7 +455,7 @@ en:
           merchant_import: "Merchant"
           pdf_import: "PDF"
           document_import: "Document"
-          sure_import: "Sure"
+          sure_import: "Auditor"
         status:
           in_progress: In progress
           uploading: Processing rows
@@ -486,7 +486,7 @@ en:
       import_rules: Import rules
       import_transactions: Import transactions
       import_qif: Import from Quicken (QIF)
-      import_sure: Import from Sure
+      import_sure: Import from Auditor
       import_sure_description: Full-export .ndjson file
       import_file: Import document
       import_file_description: AI-powered analysis for PDFs and searchable file upload
@@ -526,7 +526,7 @@ en:
       monarch_overlap_description:
         one: "1 existing transaction falls within the Monarch history of an account you're importing into and doesn't match a Monarch transaction. It's kept and counts toward the balance."
         other: "%{count} existing transactions fall within the Monarch history of accounts you're importing into and don't match a Monarch transaction. They're kept and count toward the balance."
-      monarch_duplicates_title: Transactions already in Sure are skipped
+      monarch_duplicates_title: Transactions already in Auditor are skipped
       monarch_duplicates_description:
         one: "1 Monarch transaction is already in the account it's going into, from an earlier import or with the same date and amount, so it's skipped."
         other: "%{count} Monarch transactions are already in the accounts they're going into, from an earlier import or with the same date and amount, so they're skipped."
@@ -546,12 +546,12 @@ en:
       missing_merchant_warning_description:
         one: >-
           1 merchant reference in this file points to a merchant that isn't included. This can happen
-          with an export taken before provider-assigned merchants were added to Sure exports. You can still
+          with an export taken before provider-assigned merchants were added to Auditor exports. You can still
           publish this import -- the affected record will just import without a merchant, and you can tag
           it afterward.
         other: >-
           %{count} merchant references in this file point to merchants that aren't included. This can happen
-          with an export taken before provider-assigned merchants were added to Sure exports. You can still
+          with an export taken before provider-assigned merchants were added to Auditor exports. You can still
           publish this import -- the affected records will just import without a merchant, and you can tag
           them afterward.
       skipped_recurring_description:
