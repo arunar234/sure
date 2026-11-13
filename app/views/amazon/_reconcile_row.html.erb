@@ -1,0 +1,30 @@
+<% item = row.item || {} %>
+<div class="flex gap-3 p-4">
+  <%= render "amazon/thumbnail", url: item[:image_url] %>
+  <div class="min-w-0 flex-1 space-y-1">
+    <div class="flex items-start justify-between gap-2">
+      <p class="text-sm font-medium text-primary line-clamp-2"><%= item[:title].presence || row.event&.merchant_label || t("amazon.shared.order", number: row.order&.order_number || row.event&.order_number) %></p>
+      <% if row.amount %>
+        <p class="text-sm font-medium text-primary privacy-sensitive shrink-0"><%= amazon_money(row.amount) %></p>
+      <% end %>
+    </div>
+    <div class="flex flex-wrap items-center gap-1">
+      <%= render DS::Pill.new(label: t("amazon.reconcile.buckets.#{row.bucket}.short_label"), tone: amazon_bucket_tone(row.bucket), marker: false) %>
+      <% if @amazon_accounts.size > 1 %>
+        <%= render DS::Pill.new(label: row.amazon_account.name, tone: :neutral, marker: false) %>
+      <% end %>
+    </div>
+    <p class="text-xs <%= %i[missing review].include?(row.bucket) ? "text-destructive" : "text-secondary" %>"><%= amazon_row_note(row) %></p>
+    <% if item[:status_detail].present? %>
+      <p class="text-xs text-secondary"><%= item[:status_detail] %></p>
+    <% end %>
+    <p class="text-xs text-subdued">
+      <% if row.event %>
+        <%= t("amazon.reconcile.refund_line", date: l(row.event.occurred_on, format: :long), method: row.event.payment_method) %>
+      <% end %>
+      <% if row.order&.ordered_on %>
+        · <%= t("amazon.reconcile.ordered_line", date: l(row.order.ordered_on, format: :long), total: amazon_money(row.order.total)) %>
+      <% end %>
+    </p>
+  </div>
+</div>

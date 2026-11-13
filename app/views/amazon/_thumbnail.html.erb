@@ -1,0 +1,7 @@
+<div class="w-12 h-12 shrink-0 rounded-lg bg-surface-inset flex items-center justify-center overflow-hidden">
+  <% if url.present? %>
+    <%= image_tag url, alt: "", class: "w-full h-full object-contain bg-white", loading: "lazy", referrerpolicy: "no-referrer" %>
+  <% else %>
+    <%= icon("package") %>
+  <% end %>
+</div>

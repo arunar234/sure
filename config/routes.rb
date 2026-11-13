@@ -666,6 +666,11 @@ Rails.application.routes.draw do
     end
   end
 
+  resource :amazon, only: :show, controller: "amazon" do
+    post :reparse
+    resources :captures, only: :create, module: :amazon
+  end
+
   resources :recurring_transactions, only: %i[index new create edit update destroy] do
     collection do
       # POST only: all three mutate. They accepted GET while DS::Link's method

@@ -1,0 +1,23 @@
+<%= content_for :page_title, t(".title") %>
+<%= content_for :page_actions do %>
+  <% if @amazon_accounts.any? %>
+    <%= render DS::Menu.new do |menu| %>
+      <% menu.with_item(variant: "button", text: t(".reparse"), href: reparse_amazon_path(tab: @tab), method: :post, icon: "refresh-cw") %>
+    <% end %>
+  <% end %>
+<% end %>
+
+<div class="space-y-4 pb-24">
+  <%= render DS::SegmentedControl.new(full_width: true, aria_label: t(".title")) do |control| %>
+    <% AmazonController::TABS.each do |tab| %>
+      <% control.with_segment(t(".tabs.#{tab}"), href: amazon_path(tab: tab), active: @tab == tab) %>
+    <% end %>
+  <% end %>
+
+  <% if @amazon_accounts.none? %>
+    <%= render DS::EmptyState.new(icon: "package", title: t(".empty.title"), description: t(".empty.description")) %>
+  <% else %>
+    <%= render "amazon/#{@tab}" %>
+    <%= render "amazon/sync_log" %>
+  <% end %>
+</div>

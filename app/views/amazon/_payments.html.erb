@@ -1,0 +1,30 @@
+<p class="text-sm text-secondary"><%= t(".subtitle") %></p>
+<%= render "amazon/account_switcher" %>
+<section class="space-y-2">
+  <h2 class="text-base font-medium text-primary"><%= t(".count", count: @events.size) %></h2>
+  <% if @events.empty? %>
+    <div class="bg-container rounded-xl shadow-border-xs p-4 text-sm text-secondary"><%= t("amazon.shared.nothing_synced") %></div>
+  <% else %>
+    <div class="bg-container rounded-xl shadow-border-xs divide-y divide-primary">
+      <% @events.each do |event| %>
+        <div class="flex items-start justify-between gap-3 p-4">
+          <div class="min-w-0">
+            <p class="text-sm font-medium text-primary truncate"><%= event.merchant_label.presence || event.payment_method %></p>
+            <div class="flex flex-wrap items-center gap-2 mt-1">
+              <% if event.pending? %>
+                <%= render DS::Pill.new(label: t(".pending"), tone: :warning, marker: false) %>
+              <% end %>
+              <span class="text-xs text-secondary"><%= l(event.occurred_on, format: :long) %> · <%= event.payment_method %></span>
+            </div>
+            <% if event.order_number %>
+              <p class="text-xs text-subdued"><%= t("amazon.shared.order", number: event.order_number) %></p>
+            <% end %>
+          </div>
+          <p class="text-sm font-medium privacy-sensitive shrink-0 <%= event.kind == "refund" ? "text-success" : "text-primary" %>">
+            <%= event.kind == "refund" ? "+" : "−" %><%= amazon_money(event.amount, event.currency) %>
+          </p>
+        </div>
+      <% end %>
+    </div>
+  <% end %>
+</section>

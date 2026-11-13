@@ -1,0 +1,40 @@
+<p class="text-sm text-secondary"><%= t(".subtitle") %></p>
+<%= render "amazon/account_switcher" %>
+<div class="overflow-x-auto -mx-4 px-4">
+  <%= render DS::SegmentedControl.new(aria_label: t(".filter_label")) do |control| %>
+    <% AmazonController::ORDER_FILTERS.each do |filter| %>
+      <% control.with_segment(t(".filters.#{filter}"), href: amazon_path(**amazon_params(filter: filter)), active: @order_filter == filter, class: "whitespace-nowrap") %>
+    <% end %>
+  <% end %>
+</div>
+
+<section class="space-y-2">
+  <h2 class="text-base font-medium text-primary"><%= t(".count", count: @orders.size) %></h2>
+  <% if @orders.empty? %>
+    <div class="bg-container rounded-xl shadow-border-xs p-4 text-sm text-secondary"><%= t("amazon.shared.nothing_synced") %></div>
+  <% else %>
+    <div class="bg-container rounded-xl shadow-border-xs divide-y divide-primary">
+      <% @orders.each do |order| %>
+        <% items = order.item_list %>
+        <div class="flex gap-3 p-4">
+          <%= render "amazon/thumbnail", url: items.first&.dig(:image_url) %>
+          <div class="min-w-0 flex-1">
+            <div class="flex items-start justify-between gap-2">
+              <p class="text-sm font-medium text-primary line-clamp-2"><%= items.first&.dig(:title) || t("amazon.shared.order", number: order.order_number) %></p>
+              <p class="text-sm font-medium text-primary privacy-sensitive shrink-0"><%= amazon_money(order.total, order.currency) %></p>
+            </div>
+            <% if items.size > 1 %>
+              <p class="text-xs text-secondary"><%= t(".more_items", count: items.size - 1) %></p>
+            <% end %>
+            <div class="flex flex-wrap items-center gap-2 mt-1">
+              <span class="text-xs text-secondary"><%= order.ordered_on ? l(order.ordered_on, format: :long) : order.order_number %></span>
+              <% if order.status.present? %>
+                <%= render DS::Pill.new(label: order.status, tone: amazon_status_tone(order.status), marker: false) %>
+              <% end %>
+            </div>
+          </div>
+        </div>
+      <% end %>
+    </div>
+  <% end %>
+</section>

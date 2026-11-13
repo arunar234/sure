@@ -1,0 +1,123 @@
+---
+en:
+  amazon:
+    show:
+      title: Amazon
+      reparse: Re-read synced pages
+      tabs:
+        reconcile: Reconcile
+        orders: Orders
+        payments: Payments
+      empty:
+        title: Sync Amazon from the iPhone app
+        description: Open the Auditor app, tap the Amazon button, sign in to amazon.com and tap Sync on Your Payments and Order History. Your orders, returns and refunds appear here.
+    reparse:
+      done: Synced pages were read again.
+    shared:
+      order: "Order #%{number}"
+      unknown_amount: "—"
+      accounts_label: Amazon account
+      range_label: Date range
+      nothing_synced: Nothing synced for this range yet.
+      ranges:
+        1m: 1M
+        3m: 3M
+        6m: 6M
+        1y: 1Y
+        all: All
+    reconcile:
+      subtitle: Checks every refund Amazon says it issued against the credits that actually reached your cards.
+      money_at_risk: Money at risk
+      at_risk_count:
+        zero: No refunds are missing a card credit.
+        one: 1 refund Amazon says it issued has no matching card credit.
+        other: "%{count} refunds Amazon says it issued have no matching card credit."
+      not_shipped_total: "+ %{amount} more not shipped back yet"
+      include_store_card: Include Amazon Store Card refunds
+      buckets_label: Return status
+      nothing_here: Nothing here.
+      refund_line: "Refunded %{date} to %{method}"
+      ordered_line: "Ordered %{date}, %{total} total"
+      notes:
+        not_shipped: "%{amount} at risk until you ship it back"
+        not_shipped_unknown: At risk until you ship it back
+        return_pending: Sent back or refunded on the order page, but the refund isn't in Your Payments yet.
+        pending: Refund issued recently. Card credits usually take up to 10 days.
+        in_progress: Amazon still shows this refund as in progress.
+        missing: No matching card credit found.
+        review: "Closest card credit is %{amount} on %{date} (%{account}). Check that it covers this refund."
+        confirmed: "Card credited %{amount} on %{date} (%{account})"
+        unlinked: "Refunded to card ending %{last4}, which isn't linked here, so it can't be checked."
+        off_card: Refunded to your Amazon gift card balance.
+      buckets:
+        not_shipped:
+          short: "Not shipped (%{count})"
+          short_label: Not shipped
+          title: Return started, not shipped back yet
+          description: Amazon won't refund these until the item reaches them. Ship them back before the return window closes.
+        return_pending:
+          short: "Return pending (%{count})"
+          short_label: Return pending
+          title: Shipped back, refund not posted yet
+          description: Based on Amazon's own status text. An order can show here and also be confirmed elsewhere.
+        missing:
+          short: "Missing (%{count})"
+          short_label: Missing credit
+          title: Missing credit
+          description: Amazon says it refunded these more than 10 days ago, but no matching credit reached the card.
+        review:
+          short: "Review (%{count})"
+          short_label: Review
+          title: Needs review
+          description: A credit of a different amount is the closest match. It may cover several items, or be partial.
+        unlinked:
+          short: "Card not linked (%{count})"
+          short_label: Card not linked
+          title: Refunded to a card that isn't linked
+          description: Link this card with Plaid so these refunds can be checked.
+        off_card:
+          short: "Off-card (%{count})"
+          short_label: Gift card
+          title: Refunded to gift card balance
+          description: These refunds went to your Amazon balance instead of a card.
+        pending:
+          short: "Pending (%{count})"
+          short_label: Pending
+          title: Refund issued recently
+          description: Card credits usually post within 10 days of Amazon issuing the refund.
+        confirmed:
+          short: "Confirmed (%{count})"
+          short_label: Confirmed
+          title: Confirmed
+          description: A card credit of the same amount posted in the expected window.
+    orders:
+      subtitle: Every order, with items, total and return, refund or cancel status.
+      filter_label: Order type
+      count:
+        one: 1 order
+        other: "%{count} orders"
+      more_items:
+        one: "+1 more item"
+        other: "+%{count} more items"
+      filters:
+        all: All
+        returns: Returns
+        whole_foods: Whole Foods
+        cancelled: Cancelled
+    payments:
+      subtitle: Every charge and refund from Amazon's Your Payments page and gift card activity.
+      pending: Pending
+      count:
+        one: 1 payment
+        other: "%{count} payments"
+    sync_log:
+      title:
+        one: Sync log (1 page)
+        other: "Sync log (%{count} pages)"
+      counts: "%{found} found, %{new} new"
+      ago: "%{time} ago"
+      kinds:
+        payments: Your Payments
+        orders: Order History
+        gift_card: Gift card activity
+        other: Other page

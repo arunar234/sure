@@ -1,0 +1,14 @@
+<% if @amazon_accounts.size > 1 %>
+  <%= render DS::SegmentedControl.new(full_width: true, aria_label: t("amazon.shared.accounts_label")) do |control| %>
+    <% @amazon_accounts.each do |account| %>
+      <% control.with_segment(account.name, href: amazon_path(**amazon_params(account: account.id)), active: account == @selected_account) %>
+    <% end %>
+  <% end %>
+<% end %>
+<div class="overflow-x-auto -mx-4 px-4">
+  <%= render DS::SegmentedControl.new(aria_label: t("amazon.shared.range_label")) do |control| %>
+    <% AmazonController::RANGES.each_key do |range| %>
+      <% control.with_segment(t("amazon.shared.ranges.#{range}"), href: amazon_path(**amazon_params(range: range)), active: @range == range) %>
+    <% end %>
+  <% end %>
+</div>

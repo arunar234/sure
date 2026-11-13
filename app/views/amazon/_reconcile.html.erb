@@ -1,0 +1,41 @@
+<% rec = @reconciliation %>
+<p class="text-sm text-secondary"><%= t(".subtitle") %></p>
+
+<section class="bg-container rounded-xl shadow-border-xs p-4 space-y-1">
+  <p class="text-sm text-secondary"><%= t(".money_at_risk") %></p>
+  <p class="text-3xl font-medium privacy-sensitive <%= rec.money_at_risk.positive? ? "text-destructive" : "text-primary" %>"><%= amazon_money(rec.money_at_risk) %></p>
+  <p class="text-sm text-secondary"><%= t(".at_risk_count", count: rec.counts[:missing] + rec.counts[:review]) %></p>
+  <% if rec.not_shipped_total.positive? %>
+    <p class="text-sm text-warning flex items-center gap-1"><%= icon("package", size: "sm") %><span class="privacy-sensitive"><%= t(".not_shipped_total", amount: amazon_money(rec.not_shipped_total)) %></span></p>
+  <% end %>
+</section>
+
+<%= form_with url: amazon_path, method: :get, data: { controller: "auto-submit-form", turbo_frame: "_top" } do |f| %>
+  <%= f.hidden_field :tab, value: "reconcile" %>
+  <%= f.hidden_field :bucket, value: @bucket %>
+  <div class="bg-container rounded-xl shadow-border-xs p-4 flex items-center justify-between gap-4">
+    <label for="store_card" class="text-sm text-primary"><%= t(".include_store_card") %></label>
+    <%= render DS::Toggle.new(id: "store_card", name: "store_card", checked: @include_store_card, data: { auto_submit_form_target: "auto" }) %>
+  </div>
+<% end %>
+
+<div class="overflow-x-auto -mx-4 px-4">
+  <%= render DS::SegmentedControl.new(aria_label: t(".buckets_label")) do |control| %>
+    <% AmazonAccount::Reconciliation::BUCKETS.each do |bucket| %>
+      <% control.with_segment(t(".buckets.#{bucket}.short", count: rec.counts[bucket]), href: amazon_path(**amazon_params(tab: "reconcile", bucket: bucket)), active: @bucket == bucket, class: "whitespace-nowrap") %>
+    <% end %>
+  <% end %>
+</div>
+
+<section class="space-y-2">
+  <h2 class="text-base font-medium text-primary"><%= t(".buckets.#{@bucket}.title") %></h2>
+  <p class="text-xs text-secondary"><%= t(".buckets.#{@bucket}.description") %></p>
+  <% rows = rec.rows_in(@bucket) %>
+  <% if rows.empty? %>
+    <div class="bg-container rounded-xl shadow-border-xs p-4 text-sm text-secondary"><%= t(".nothing_here") %></div>
+  <% else %>
+    <div class="bg-container rounded-xl shadow-border-xs divide-y divide-primary">
+      <%= render partial: "amazon/reconcile_row", collection: rows, as: :row %>
+    </div>
+  <% end %>
+</section>
