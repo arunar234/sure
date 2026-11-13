@@ -4,13 +4,14 @@ en:
     show:
       title: Amazon
       reparse: Re-read synced pages
+      sync_from_amazon: Sync from Amazon
       tabs:
         reconcile: Reconcile
         orders: Orders
         payments: Payments
       empty:
         title: Sync Amazon from the iPhone app
-        description: Open the Auditor app, tap the Amazon button, sign in to amazon.com and tap Sync on Your Payments and Order History. Your orders, returns and refunds appear here.
+        description: In the Auditor iPhone app, open this page and tap Sync from Amazon. Sign in to amazon.com, then tap Sync on Your Payments and on Order History. Your orders, returns and refunds appear here.
     reparse:
       done: Synced pages were read again.
     shared:

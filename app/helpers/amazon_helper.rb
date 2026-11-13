@@ -4,6 +4,12 @@ module AmazonHelper
     unlinked: :neutral, off_card: :neutral, pending: :info, confirmed: :success
   }.freeze
 
+  # The Auditor iPhone app identifies itself in its user agent and opens its
+  # native Amazon browser when a page links to auditor-app://amazon-sync.
+  def auditor_app?
+    request.user_agent.to_s.include?("AuditorApp")
+  end
+
   def amazon_money(amount, currency = "USD")
     return t("amazon.shared.unknown_amount") if amount.nil?
 

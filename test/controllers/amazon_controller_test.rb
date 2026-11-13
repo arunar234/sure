@@ -24,4 +24,14 @@ class AmazonControllerTest < ActionDispatch::IntegrationTest
     get amazon_path(tab: "reconcile", bucket: "not_shipped")
     assert_select "p", text: "Speaker Stands"
   end
+
+  test "offers the native sync button only inside the iPhone app" do
+    users(:family_admin).family.amazon_accounts.create!(name: "Arun")
+
+    get amazon_path
+    assert_select "a[href='auditor-app://amazon-sync']", count: 0
+
+    get amazon_path, headers: { "User-Agent" => "Mozilla/5.0 (iPhone) AuditorApp/1.0" }
+    assert_select "a[href='auditor-app://amazon-sync']", count: 1
+  end
 end
