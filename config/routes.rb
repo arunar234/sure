@@ -837,6 +837,10 @@ Rails.application.routes.draw do
       patch "auth/enable_ai", to: "auth#enable_ai"
 
       # Production API endpoints
+      resource :amazon, only: :show, controller: "amazon" do
+        post :captures
+        post :reparse
+      end
       resources :accounts, only: [ :index, :show ]
       resources :account_statements, only: [ :index, :show, :create ]
       resources :balances, only: [ :index, :show ]
