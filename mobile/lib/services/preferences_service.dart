@@ -42,7 +42,9 @@ class PreferencesService {
 
   Future<bool> getBiometricEnabled() async {
     final prefs = await _preferences;
-    return prefs.getBool(_biometricEnabledKey) ?? false;
+    // On by default: this app holds finance data. Callers still check the
+    // device has Face ID / Touch ID before locking.
+    return prefs.getBool(_biometricEnabledKey) ?? true;
   }
 
   Future<void> setBiometricEnabled(bool value) async {

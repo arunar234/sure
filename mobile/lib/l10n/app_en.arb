@@ -1,7 +1,7 @@
 {
   "@@locale": "en",
 
-  "appTitle": "Sure Finances",
+  "appTitle": "Auditor",
   "@appTitle": { "description": "Application title shown in the OS task switcher." },
 
   "commonCancel": "Cancel",
@@ -436,13 +436,13 @@
   "backendConfigTitle": "Configuration",
   "@backendConfigTitle": { "description": "Headline on the backend configuration screen." },
 
-  "backendConfigSubtitle": "Update your Sure server URL",
+  "backendConfigSubtitle": "Update your Auditor server URL",
   "@backendConfigSubtitle": { "description": "Subtitle below the headline on the backend configuration screen." },
 
   "backendConfigExampleUrlsLabel": "Example URLs",
   "@backendConfigExampleUrlsLabel": { "description": "Label for the example URLs info box on the config screen." },
 
-  "backendConfigUrlLabel": "Sure server URL",
+  "backendConfigUrlLabel": "Auditor server URL",
   "@backendConfigUrlLabel": { "description": "Label for the server URL field on the config screen." },
 
   "backendConfigUrlHint": "https://app.sure.am",
@@ -708,7 +708,7 @@
   "loginApiKeySignIn": "Sign In",
   "@loginApiKeySignIn": { "description": "Sign-in button label in the API key login dialog." },
 
-  "loginDemoOrSignUpPrefix": "Demo account or ",
+  "loginDemoOrSignUpPrefix": "New here? ",
   "@loginDemoOrSignUpPrefix": { "description": "Leading text before the Sign Up link on the login screen." },
 
   "loginSignUpLink": "Sign Up",
@@ -726,7 +726,7 @@
   "loginOrDivider": "or",
   "@loginOrDivider": { "description": "Divider label between primary and alternate sign-in options." },
 
-  "loginServerUrlHeading": "Sure server URL:",
+  "loginServerUrlHeading": "Auditor server URL:",
   "@loginServerUrlHeading": { "description": "Heading above the displayed server URL on the login screen." },
 
   "loginApiKeyLoginButton": "API-Key Login",
@@ -921,7 +921,7 @@
   "backendConfigSuccess": "Connection successful!",
   "@backendConfigSuccess": { "description": "Message shown when the connection test succeeds." },
 
-  "backendConfigServerError": "Server responded with status {code}. Please check if this is a Sure backend server.",
+  "backendConfigServerError": "Server responded with status {code}. Please check if this is an Auditor backend server.",
   "@backendConfigServerError": {
     "description": "Error shown when the server returns a non-success status during the connection test.",
     "placeholders": { "code": { "type": "int" } }
@@ -1068,10 +1068,10 @@
     "placeholders": { "month": { "type": "String" } }
   },
 
-  "budgetsNoBudgetMessage": "Budgets are created in Sure on the web. Open Budgets there to set one up for this month.",
+  "budgetsNoBudgetMessage": "Budgets are created in Auditor on the web. Open Budgets there to set one up for this month.",
   "@budgetsNoBudgetMessage": { "description": "Explains how to create a budget when none exists for the selected month." },
 
-  "budgetsNotSetUpMessage": "No spending limits are set for this month yet. Set them up in Sure on the web.",
+  "budgetsNotSetUpMessage": "No spending limits are set for this month yet. Set them up in Auditor on the web.",
   "@budgetsNotSetUpMessage": { "description": "Shown when a budget exists for the month but has no amounts set." },
 
   "budgetsNoCategories": "No budgeted categories or spending this month.",
@@ -1182,7 +1182,7 @@
 "cashFlowLoadFailed": "Couldn't load cash flow",
   "@cashFlowLoadFailed": { "description": "Error state title when the cash flow request fails." },
 
-"cashFlowOffline": "You're offline. Cash flow is calculated by your Sure server, so it needs a connection.",
+"cashFlowOffline": "You're offline. Cash flow is calculated by your Auditor server, so it needs a connection.",
   "@cashFlowOffline": { "description": "Error state message when the device is offline and no report is loaded." },
 
 "cashFlowOutdated": "Outdated",
@@ -1192,5 +1192,41 @@
   "@cashFlowTransactionsEmpty": { "description": "Empty state of the category transactions screen." },
 
 "cashFlowTransactionsLoadFailed": "Couldn't load transactions",
-  "@cashFlowTransactionsLoadFailed": { "description": "Error state of the category transactions screen." }
+  "@cashFlowTransactionsLoadFailed": { "description": "Error state of the category transactions screen." },
+  "moreAmazon": "Amazon",
+  "@moreAmazon": {"description": "Auditor Amazon feature: moreAmazon."},
+  "moreAmazonSubtitle": "Returns and refunds checked against your cards",
+  "@moreAmazonSubtitle": {"description": "Auditor Amazon feature: moreAmazonSubtitle."},
+  "amazonTitle": "Amazon",
+  "@amazonTitle": {"description": "Auditor Amazon feature: amazonTitle."},
+  "amazonSubtitle": "Checks every refund Amazon says it issued against the credits that actually reached your cards.",
+  "@amazonSubtitle": {"description": "Auditor Amazon feature: amazonSubtitle."},
+  "amazonMoneyAtRisk": "Money at risk",
+  "@amazonMoneyAtRisk": {"description": "Auditor Amazon feature: amazonMoneyAtRisk."},
+  "amazonAtRiskCount": "{count, plural, =0{No refunds are missing a card credit.} =1{1 refund Amazon says it issued has no matching card credit.} other{{count} refunds Amazon says it issued have no matching card credit.}}",
+  "@amazonAtRiskCount": {"description": "Auditor Amazon feature: amazonAtRiskCount.", "placeholders": {"count": {"type": "int"}}},
+  "amazonNotShippedTotal": "+ {amount} more not shipped back yet",
+  "@amazonNotShippedTotal": {"description": "Auditor Amazon feature: amazonNotShippedTotal.", "placeholders": {"amount": {"type": "String"}}},
+  "amazonIncludeStoreCard": "Include Amazon Store Card refunds",
+  "@amazonIncludeStoreCard": {"description": "Auditor Amazon feature: amazonIncludeStoreCard."},
+  "amazonSync": "Sync from Amazon",
+  "@amazonSync": {"description": "Auditor Amazon feature: amazonSync."},
+  "amazonReparse": "Re-read synced pages",
+  "@amazonReparse": {"description": "Auditor Amazon feature: amazonReparse."},
+  "amazonReparseDone": "Synced pages were read again.",
+  "@amazonReparseDone": {"description": "Auditor Amazon feature: amazonReparseDone."},
+  "amazonEmptyTitle": "Nothing synced from Amazon yet",
+  "@amazonEmptyTitle": {"description": "Auditor Amazon feature: amazonEmptyTitle."},
+  "amazonEmptyMessage": "Tap Sync from Amazon, sign in to amazon.com, then tap Sync on Your Payments and on Orders. Your returns and refunds appear here.",
+  "@amazonEmptyMessage": {"description": "Auditor Amazon feature: amazonEmptyMessage."},
+  "amazonNothingHere": "Nothing here.",
+  "@amazonNothingHere": {"description": "Auditor Amazon feature: amazonNothingHere."},
+  "amazonRefundLine": "Refunded {date} to {method}",
+  "@amazonRefundLine": {"description": "Auditor Amazon feature: amazonRefundLine.", "placeholders": {"date": {"type": "String"}, "method": {"type": "String"}}},
+  "amazonOrderedLine": "Ordered {date}, {total} total",
+  "@amazonOrderedLine": {"description": "Auditor Amazon feature: amazonOrderedLine.", "placeholders": {"date": {"type": "String"}, "total": {"type": "String"}}},
+  "amazonSyncLog": "Sync log",
+  "@amazonSyncLog": {"description": "Auditor Amazon feature: amazonSyncLog."},
+  "amazonSyncLogLine": "{account} · {kind} · {found} found, {added} new",
+  "@amazonSyncLogLine": {"description": "Auditor Amazon feature: amazonSyncLogLine.", "placeholders": {"account": {"type": "String"}, "kind": {"type": "String"}, "found": {"type": "int"}, "added": {"type": "int"}}}
 }

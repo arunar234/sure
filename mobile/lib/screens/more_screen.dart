@@ -3,6 +3,7 @@ import '../l10n/app_localizations.dart';
 import '../theme/sure_colors.dart';
 import '../theme/sure_tokens.dart';
 import '../widgets/sure_list_group.dart';
+import 'amazon_screen.dart';
 import 'budgets_screen.dart';
 import 'calendar_screen.dart';
 import 'cash_flow_screen.dart';
@@ -76,6 +77,20 @@ class MoreScreen extends StatelessWidget {
                       context,
                       MaterialPageRoute(
                         builder: (context) => const RecentTransactionsScreen(),
+                      ),
+                    );
+                  },
+                ),
+                SureListRow(
+                  leading: _iconBadge(context, Icons.local_shipping_outlined),
+                  title: l.moreAmazon,
+                  subtitle: l.moreAmazonSubtitle,
+                  showChevron: true,
+                  onTap: () {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (context) => const AmazonScreen(),
                       ),
                     );
                   },

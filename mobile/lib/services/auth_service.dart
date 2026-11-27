@@ -311,12 +311,22 @@ class AuthService {
       _logAuthException('RefreshToken', e);
       return {
         'success': false,
+        'network': true,
+        'error': 'Network unavailable',
+      };
+    } on http.ClientException catch (e) {
+      // Connection refused / host unreachable, e.g. before Tailscale connects.
+      _logAuthException('RefreshToken', e);
+      return {
+        'success': false,
+        'network': true,
         'error': 'Network unavailable',
       };
     } on TimeoutException catch (e) {
       _logAuthException('RefreshToken', e);
       return {
         'success': false,
+        'network': true,
         'error': 'Request timed out',
       };
     } on HttpException catch (e) {

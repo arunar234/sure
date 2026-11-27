@@ -9,7 +9,7 @@ class AppLocalizationsEn extends AppLocalizations {
   AppLocalizationsEn([String locale = 'en']) : super(locale);
 
   @override
-  String get appTitle => 'Sure Finances';
+  String get appTitle => 'Auditor';
 
   @override
   String get commonCancel => 'Cancel';
@@ -461,13 +461,13 @@ class AppLocalizationsEn extends AppLocalizations {
   String get backendConfigTitle => 'Configuration';
 
   @override
-  String get backendConfigSubtitle => 'Update your Sure server URL';
+  String get backendConfigSubtitle => 'Update your Auditor server URL';
 
   @override
   String get backendConfigExampleUrlsLabel => 'Example URLs';
 
   @override
-  String get backendConfigUrlLabel => 'Sure server URL';
+  String get backendConfigUrlLabel => 'Auditor server URL';
 
   @override
   String get backendConfigUrlHint => 'https://app.sure.am';
@@ -755,7 +755,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get loginApiKeySignIn => 'Sign In';
 
   @override
-  String get loginDemoOrSignUpPrefix => 'Demo account or ';
+  String get loginDemoOrSignUpPrefix => 'New here? ';
 
   @override
   String get loginSignUpLink => 'Sign Up';
@@ -774,7 +774,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get loginOrDivider => 'or';
 
   @override
-  String get loginServerUrlHeading => 'Sure server URL:';
+  String get loginServerUrlHeading => 'Auditor server URL:';
 
   @override
   String get loginApiKeyLoginButton => 'API-Key Login';
@@ -982,7 +982,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String backendConfigServerError(int code) {
-    return 'Server responded with status $code. Please check if this is a Sure backend server.';
+    return 'Server responded with status $code. Please check if this is an Auditor backend server.';
   }
 
   @override
@@ -1119,11 +1119,11 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get budgetsNoBudgetMessage =>
-      'Budgets are created in Sure on the web. Open Budgets there to set one up for this month.';
+      'Budgets are created in Auditor on the web. Open Budgets there to set one up for this month.';
 
   @override
   String get budgetsNotSetUpMessage =>
-      'No spending limits are set for this month yet. Set them up in Sure on the web.';
+      'No spending limits are set for this month yet. Set them up in Auditor on the web.';
 
   @override
   String get budgetsNoCategories =>
@@ -1237,7 +1237,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get cashFlowOffline =>
-      'You\'re offline. Cash flow is calculated by your Sure server, so it needs a connection.';
+      'You\'re offline. Cash flow is calculated by your Auditor server, so it needs a connection.';
 
   @override
   String get cashFlowOutdated => 'Outdated';
@@ -1247,4 +1247,79 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get cashFlowTransactionsLoadFailed => 'Couldn\'t load transactions';
+
+  @override
+  String get moreAmazon => 'Amazon';
+
+  @override
+  String get moreAmazonSubtitle =>
+      'Returns and refunds checked against your cards';
+
+  @override
+  String get amazonTitle => 'Amazon';
+
+  @override
+  String get amazonSubtitle =>
+      'Checks every refund Amazon says it issued against the credits that actually reached your cards.';
+
+  @override
+  String get amazonMoneyAtRisk => 'Money at risk';
+
+  @override
+  String amazonAtRiskCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other:
+          '$count refunds Amazon says it issued have no matching card credit.',
+      one: '1 refund Amazon says it issued has no matching card credit.',
+      zero: 'No refunds are missing a card credit.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String amazonNotShippedTotal(String amount) {
+    return '+ $amount more not shipped back yet';
+  }
+
+  @override
+  String get amazonIncludeStoreCard => 'Include Amazon Store Card refunds';
+
+  @override
+  String get amazonSync => 'Sync from Amazon';
+
+  @override
+  String get amazonReparse => 'Re-read synced pages';
+
+  @override
+  String get amazonReparseDone => 'Synced pages were read again.';
+
+  @override
+  String get amazonEmptyTitle => 'Nothing synced from Amazon yet';
+
+  @override
+  String get amazonEmptyMessage =>
+      'Tap Sync from Amazon, sign in to amazon.com, then tap Sync on Your Payments and on Orders. Your returns and refunds appear here.';
+
+  @override
+  String get amazonNothingHere => 'Nothing here.';
+
+  @override
+  String amazonRefundLine(String date, String method) {
+    return 'Refunded $date to $method';
+  }
+
+  @override
+  String amazonOrderedLine(String date, String total) {
+    return 'Ordered $date, $total total';
+  }
+
+  @override
+  String get amazonSyncLog => 'Sync log';
+
+  @override
+  String amazonSyncLogLine(String account, String kind, int found, int added) {
+    return '$account · $kind · $found found, $added new';
+  }
 }

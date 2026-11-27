@@ -8,7 +8,7 @@ Idempotent: re-run after merging upstream Sure changes, then commit.
 Only user-visible strings change. Code identifiers (Sure.version, CSS classes,
 GitHub links to we-promise/sure) are left alone so upstream merges stay clean.
 """
-import pathlib, re, subprocess, sys
+import pathlib, re, shutil, subprocess, sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 NAME = "Auditor"
@@ -59,6 +59,32 @@ sub_file("app/views/impersonation_sessions/_approval_bar.html.erb", [
     ("the Sure Finances team", f"the {NAME} team"),
 ])
 
-# 4. Logos and icons.
+# 4. Flutter mobile app: English strings and the iOS home-screen name.
+#    Rerun `flutter gen-l10n` in mobile/ afterwards (bin/auditor-brand does it when flutter is on PATH).
+arb = ROOT / "mobile/lib/l10n/app_en.arb"
+lines = arb.read_text().splitlines(keepends=True)
+changed = False
+for i, line in enumerate(lines):
+    m = re.match(r'^(\s*"(?!@)[\w]+":\s*")(.*)$', line, re.S)
+    if not m:
+        continue
+    head, val = m.group(1), m.group(2)
+    new_val = val.replace("Sure Finances", NAME).replace("a Sure ", f"an {NAME} ").replace("Demo account or ", "New here? ")
+    new_val = word.sub(NAME, new_val)
+    if new_val != val:
+        lines[i] = head + new_val
+        changed = True
+if changed:
+    arb.write_text("".join(lines))
+    print("updated", arb.relative_to(ROOT))
+sub_file("mobile/ios/Runner/Info.plist", [
+    ("<key>CFBundleDisplayName</key>\n\t<string>Sure Finances</string>", f"<key>CFBundleDisplayName</key>\n\t<string>{NAME}</string>"),
+])
+if shutil.which("flutter"):
+    subprocess.run(["flutter", "gen-l10n"], cwd=ROOT / "mobile", check=True)
+
+# 5. Logos and icons.
 if "--text" not in sys.argv:
     subprocess.run(["swift", str(ROOT / "bin/auditor-brand-icons.swift"), str(ROOT)], check=True)
+    if shutil.which("dart"):
+        subprocess.run(["dart", "run", "flutter_launcher_icons"], cwd=ROOT / "mobile", check=True)

@@ -8,7 +8,7 @@ let light = NSColor(red: 0.09, green: 0.62, blue: 0.56, alpha: 1)
 
 /// Draws the mark into a size x size bitmap. `rounded` gives transparent corners (favicons);
 /// otherwise the square is opaque and full-bleed, as iOS and maskable Android icons need.
-func png(_ size: Int, rounded: Bool, to path: String) {
+func png(_ size: Int, rounded: Bool, tinted: Bool = false, to path: String) {
     let s = CGFloat(size)
     let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: size, pixelsHigh: size, bitsPerSample: 8,
                                samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB,
@@ -17,7 +17,8 @@ func png(_ size: Int, rounded: Bool, to path: String) {
     NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
     let rect = NSRect(x: 0, y: 0, width: s, height: s)
     let bg = rounded ? NSBezierPath(roundedRect: rect, xRadius: s * 0.22, yRadius: s * 0.22) : NSBezierPath(rect: rect)
-    NSGradient(starting: dark, ending: light)!.draw(in: bg, angle: 60)
+    // Tinted variant: iOS 18 recolors the icon by luminance, so white on black.
+    if tinted { NSColor.black.setFill(); bg.fill() } else { NSGradient(starting: dark, ending: light)!.draw(in: bg, angle: 60) }
     NSColor.white.setStroke()
     let k = s / 1024
     let ring = NSBezierPath(ovalIn: NSRect(x: 232 * k, y: 232 * k, width: 560 * k, height: 560 * k))
@@ -37,6 +38,11 @@ for (size, path) in [(512, "public/logo-pwa.png"), (512, "public/logo-pwa-maskab
 png(32, rounded: true, to: "public/favicon-32x32.png")
 png(16, rounded: true, to: "public/favicon-16x16.png")
 png(72, rounded: true, to: "app/assets/images/logo-color.png")
+
+// Flutter mobile app icons (flutter_launcher_icons reads these).
+png(1024, rounded: false, to: "mobile/assets/icon/app_icon.png")
+png(1024, rounded: false, to: "mobile/assets/icon/app_icon_dark.png")
+png(1024, rounded: false, tinted: true, to: "mobile/assets/icon/app_icon_tinted.png")
 
 // favicon.ico holding a single 32px PNG (valid since Windows Vista; all browsers accept it).
 let ico32 = try! Data(contentsOf: root.appendingPathComponent("public/favicon-32x32.png"))
@@ -74,6 +80,7 @@ let square = """
 
 """
 try! square.write(to: root.appendingPathComponent("app/assets/images/logomark-color.svg"), atomically: true, encoding: .utf8)
+try! square.write(to: root.appendingPathComponent("mobile/assets/images/logomark.svg"), atomically: true, encoding: .utf8)
 let pinned = """
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><circle cx="50" cy="50" r="40" fill="none" stroke="#000" stroke-width="9"/><path d="M29 49.5L45 66L73 34" fill="none" stroke="#000" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/></svg>
 

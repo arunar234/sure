@@ -568,24 +568,49 @@ class AuthProvider with ChangeNotifier {
     notifyListeners();
   }
 
-  Future<bool> _refreshToken() async {
+  Future<bool>? _refreshInFlight;
+
+  /// True when the last refresh failed only because the server was unreachable.
+  /// The user stays signed in and the app shows cached data until it can reach
+  /// the server again.
+  bool _refreshBlockedByNetwork = false;
+
+  /// Concurrent callers share one refresh, so a rotated refresh token is never
+  /// sent twice.
+  Future<bool> _refreshToken() {
+    return _refreshInFlight ??=
+        _doRefreshToken().whenComplete(() => _refreshInFlight = null);
+  }
+
+  Future<bool> _doRefreshToken() async {
     if (_tokens == null) return false;
 
     try {
       final deviceInfo = await _deviceService.getDeviceInfo();
-      final result = await _authService.refreshToken(
-        refreshToken: _tokens!.refreshToken,
-        deviceInfo: deviceInfo,
-      );
+      Map<String, dynamic> result;
+      // The server sits behind Tailscale, which often finishes connecting a few
+      // seconds after the app opens: retry network failures for ~10s.
+      for (var attempt = 0;; attempt++) {
+        result = await _authService.refreshToken(
+          refreshToken: _tokens!.refreshToken,
+          deviceInfo: deviceInfo,
+        );
+        if (result['network'] != true || attempt >= 9) break;
+        await Future<void>.delayed(const Duration(seconds: 1));
+      }
 
       if (result['success'] == true) {
         _tokens = result['tokens'] as AuthTokens?;
+        _refreshBlockedByNetwork = false;
         return true;
-      } else {
-        // Token refresh failed, clear auth state
-        await logout();
+      }
+      if (result['network'] == true) {
+        _refreshBlockedByNetwork = true;
         return false;
       }
+      // The server rejected the refresh token: sign out.
+      await logout();
+      return false;
     } catch (e) {
       await logout();
       return false;
@@ -659,7 +684,9 @@ class AuthProvider with ChangeNotifier {
 
     if (_tokens!.isExpired) {
       final refreshed = await _refreshToken();
-      if (!refreshed) return null;
+      // Unreachable server: hand back the expired token so callers fall back to
+      // cached data instead of signing out. The next call retries the refresh.
+      if (!refreshed) return _refreshBlockedByNetwork ? _tokens?.accessToken : null;
     }
 
     return _tokens?.accessToken;

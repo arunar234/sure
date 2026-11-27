@@ -1261,4 +1261,79 @@ class AppLocalizationsSv extends AppLocalizations {
   @override
   String get cashFlowTransactionsLoadFailed =>
       'Kunde inte läsa in transaktioner';
+
+  @override
+  String get moreAmazon => 'Amazon';
+
+  @override
+  String get moreAmazonSubtitle =>
+      'Returns and refunds checked against your cards';
+
+  @override
+  String get amazonTitle => 'Amazon';
+
+  @override
+  String get amazonSubtitle =>
+      'Checks every refund Amazon says it issued against the credits that actually reached your cards.';
+
+  @override
+  String get amazonMoneyAtRisk => 'Money at risk';
+
+  @override
+  String amazonAtRiskCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other:
+          '$count refunds Amazon says it issued have no matching card credit.',
+      one: '1 refund Amazon says it issued has no matching card credit.',
+      zero: 'No refunds are missing a card credit.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String amazonNotShippedTotal(String amount) {
+    return '+ $amount more not shipped back yet';
+  }
+
+  @override
+  String get amazonIncludeStoreCard => 'Include Amazon Store Card refunds';
+
+  @override
+  String get amazonSync => 'Sync from Amazon';
+
+  @override
+  String get amazonReparse => 'Re-read synced pages';
+
+  @override
+  String get amazonReparseDone => 'Synced pages were read again.';
+
+  @override
+  String get amazonEmptyTitle => 'Nothing synced from Amazon yet';
+
+  @override
+  String get amazonEmptyMessage =>
+      'Tap Sync from Amazon, sign in to amazon.com, then tap Sync on Your Payments and on Orders. Your returns and refunds appear here.';
+
+  @override
+  String get amazonNothingHere => 'Nothing here.';
+
+  @override
+  String amazonRefundLine(String date, String method) {
+    return 'Refunded $date to $method';
+  }
+
+  @override
+  String amazonOrderedLine(String date, String total) {
+    return 'Ordered $date, $total total';
+  }
+
+  @override
+  String get amazonSyncLog => 'Sync log';
+
+  @override
+  String amazonSyncLogLine(String account, String kind, int found, int added) {
+    return '$account · $kind · $found found, $added new';
+  }
 }

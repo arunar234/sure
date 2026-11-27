@@ -14,6 +14,7 @@ import 'providers/privacy_provider.dart';
 import 'screens/backend_config_screen.dart';
 import 'screens/login_screen.dart';
 import 'screens/biometric_lock_screen.dart';
+import 'services/biometric_service.dart';
 import 'screens/main_navigation_screen.dart';
 import 'screens/sso_onboarding_screen.dart';
 import 'services/api_config.dart';
@@ -132,6 +133,9 @@ class _AppWrapperState extends State<AppWrapper> with WidgetsBindingObserver {
   bool _isCheckingConfig = true;
   bool _hasBackendUrl = false;
   bool _isLocked = false;
+  bool _obscured = false;
+  bool _launchLockChecked = false;
+  bool _launchLockPending = true;
   late final AppLinks _appLinks;
   StreamSubscription<Uri>? _linkSubscription;
 
@@ -160,18 +164,34 @@ class _AppWrapperState extends State<AppWrapper> with WidgetsBindingObserver {
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.paused) {
       _markLockedIfEnabled();
-    } else if (state == AppLifecycleState.resumed && _isLocked) {
-      // Lock screen is already showing via build(); biometric auto-triggers there.
+    } else if (state == AppLifecycleState.inactive) {
+      // Hide balances in the app switcher snapshot.
+      if (mounted) setState(() => _obscured = true);
+    } else if (state == AppLifecycleState.resumed) {
+      // The lock screen (if any) auto-triggers Face ID itself.
+      if (mounted) setState(() => _obscured = false);
     }
   }
 
   Future<void> _markLockedIfEnabled() async {
     final authProvider = Provider.of<AuthProvider>(context, listen: false);
     if (!authProvider.isAuthenticated) return;
-    final enabled = await PreferencesService.instance.getBiometricEnabled();
+    final enabled = await PreferencesService.instance.getBiometricEnabled() &&
+        await BiometricService.instance.isDeviceSupported();
     if (enabled && mounted) {
       setState(() => _isLocked = true);
     }
+  }
+
+  /// Locks once on a cold start, like returning from the background does.
+  /// The content stays covered until the check finishes so it never flashes.
+  void _lockOnLaunch() {
+    if (_launchLockChecked) return;
+    _launchLockChecked = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      await _markLockedIfEnabled();
+      if (mounted) setState(() => _launchLockPending = false);
+    });
   }
 
   void _onUnlocked() {
@@ -296,6 +316,7 @@ class _AppWrapperState extends State<AppWrapper> with WidgetsBindingObserver {
         }
 
         if (authProvider.isAuthenticated) {
+          _lockOnLaunch();
           return Stack(
             children: [
               UpgradeAlert(
@@ -307,7 +328,9 @@ class _AppWrapperState extends State<AppWrapper> with WidgetsBindingObserver {
                 BiometricLockScreen(
                   onUnlocked: _onUnlocked,
                   onLogout: _onLockLogout,
-                ),
+                )
+              else if (_obscured || _launchLockPending)
+                const _PrivacyCover(),
             ],
           );
         }
@@ -325,6 +348,20 @@ class _AppWrapperState extends State<AppWrapper> with WidgetsBindingObserver {
 
         return const LoginScreen();
       },
+    );
+  }
+}
+
+/// Plain cover shown while the app is inactive (app switcher) or while the
+/// launch lock check runs, so balances never appear in snapshots.
+class _PrivacyCover extends StatelessWidget {
+  const _PrivacyCover();
+
+  @override
+  Widget build(BuildContext context) {
+    return const ColoredBox(
+      color: Color(0xFF0A3338),
+      child: Center(child: Icon(Icons.lock_outline, size: 40, color: Colors.white)),
     );
   }
 }

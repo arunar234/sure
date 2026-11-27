@@ -101,7 +101,7 @@ abstract class AppLocalizations {
   /// Application title shown in the OS task switcher.
   ///
   /// In en, this message translates to:
-  /// **'Sure Finances'**
+  /// **'Auditor'**
   String get appTitle;
 
   /// Generic cancel action label.
@@ -947,7 +947,7 @@ abstract class AppLocalizations {
   /// Subtitle below the headline on the backend configuration screen.
   ///
   /// In en, this message translates to:
-  /// **'Update your Sure server URL'**
+  /// **'Update your Auditor server URL'**
   String get backendConfigSubtitle;
 
   /// Label for the example URLs info box on the config screen.
@@ -959,7 +959,7 @@ abstract class AppLocalizations {
   /// Label for the server URL field on the config screen.
   ///
   /// In en, this message translates to:
-  /// **'Sure server URL'**
+  /// **'Auditor server URL'**
   String get backendConfigUrlLabel;
 
   /// Hint text for the server URL field.
@@ -1445,7 +1445,7 @@ abstract class AppLocalizations {
   /// Leading text before the Sign Up link on the login screen.
   ///
   /// In en, this message translates to:
-  /// **'Demo account or '**
+  /// **'New here? '**
   String get loginDemoOrSignUpPrefix;
 
   /// Tappable Sign Up link text on the login screen.
@@ -1481,7 +1481,7 @@ abstract class AppLocalizations {
   /// Heading above the displayed server URL on the login screen.
   ///
   /// In en, this message translates to:
-  /// **'Sure server URL:'**
+  /// **'Auditor server URL:'**
   String get loginServerUrlHeading;
 
   /// Button label to open the API key login dialog.
@@ -1847,7 +1847,7 @@ abstract class AppLocalizations {
   /// Error shown when the server returns a non-success status during the connection test.
   ///
   /// In en, this message translates to:
-  /// **'Server responded with status {code}. Please check if this is a Sure backend server.'**
+  /// **'Server responded with status {code}. Please check if this is an Auditor backend server.'**
   String backendConfigServerError(int code);
 
   /// Error shown when the connection test fails with an exception.
@@ -2057,13 +2057,13 @@ abstract class AppLocalizations {
   /// Explains how to create a budget when none exists for the selected month.
   ///
   /// In en, this message translates to:
-  /// **'Budgets are created in Sure on the web. Open Budgets there to set one up for this month.'**
+  /// **'Budgets are created in Auditor on the web. Open Budgets there to set one up for this month.'**
   String get budgetsNoBudgetMessage;
 
   /// Shown when a budget exists for the month but has no amounts set.
   ///
   /// In en, this message translates to:
-  /// **'No spending limits are set for this month yet. Set them up in Sure on the web.'**
+  /// **'No spending limits are set for this month yet. Set them up in Auditor on the web.'**
   String get budgetsNotSetUpMessage;
 
   /// Shown when no category line has a budget or spending.
@@ -2261,7 +2261,7 @@ abstract class AppLocalizations {
   /// Error state message when the device is offline and no report is loaded.
   ///
   /// In en, this message translates to:
-  /// **'You\'re offline. Cash flow is calculated by your Sure server, so it needs a connection.'**
+  /// **'You\'re offline. Cash flow is calculated by your Auditor server, so it needs a connection.'**
   String get cashFlowOffline;
 
   /// Badge shown when the displayed report could not be refreshed.
@@ -2281,6 +2281,114 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Couldn\'t load transactions'**
   String get cashFlowTransactionsLoadFailed;
+
+  /// Auditor Amazon feature: moreAmazon.
+  ///
+  /// In en, this message translates to:
+  /// **'Amazon'**
+  String get moreAmazon;
+
+  /// Auditor Amazon feature: moreAmazonSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Returns and refunds checked against your cards'**
+  String get moreAmazonSubtitle;
+
+  /// Auditor Amazon feature: amazonTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Amazon'**
+  String get amazonTitle;
+
+  /// Auditor Amazon feature: amazonSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Checks every refund Amazon says it issued against the credits that actually reached your cards.'**
+  String get amazonSubtitle;
+
+  /// Auditor Amazon feature: amazonMoneyAtRisk.
+  ///
+  /// In en, this message translates to:
+  /// **'Money at risk'**
+  String get amazonMoneyAtRisk;
+
+  /// Auditor Amazon feature: amazonAtRiskCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =0{No refunds are missing a card credit.} =1{1 refund Amazon says it issued has no matching card credit.} other{{count} refunds Amazon says it issued have no matching card credit.}}'**
+  String amazonAtRiskCount(int count);
+
+  /// Auditor Amazon feature: amazonNotShippedTotal.
+  ///
+  /// In en, this message translates to:
+  /// **'+ {amount} more not shipped back yet'**
+  String amazonNotShippedTotal(String amount);
+
+  /// Auditor Amazon feature: amazonIncludeStoreCard.
+  ///
+  /// In en, this message translates to:
+  /// **'Include Amazon Store Card refunds'**
+  String get amazonIncludeStoreCard;
+
+  /// Auditor Amazon feature: amazonSync.
+  ///
+  /// In en, this message translates to:
+  /// **'Sync from Amazon'**
+  String get amazonSync;
+
+  /// Auditor Amazon feature: amazonReparse.
+  ///
+  /// In en, this message translates to:
+  /// **'Re-read synced pages'**
+  String get amazonReparse;
+
+  /// Auditor Amazon feature: amazonReparseDone.
+  ///
+  /// In en, this message translates to:
+  /// **'Synced pages were read again.'**
+  String get amazonReparseDone;
+
+  /// Auditor Amazon feature: amazonEmptyTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing synced from Amazon yet'**
+  String get amazonEmptyTitle;
+
+  /// Auditor Amazon feature: amazonEmptyMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'Tap Sync from Amazon, sign in to amazon.com, then tap Sync on Your Payments and on Orders. Your returns and refunds appear here.'**
+  String get amazonEmptyMessage;
+
+  /// Auditor Amazon feature: amazonNothingHere.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing here.'**
+  String get amazonNothingHere;
+
+  /// Auditor Amazon feature: amazonRefundLine.
+  ///
+  /// In en, this message translates to:
+  /// **'Refunded {date} to {method}'**
+  String amazonRefundLine(String date, String method);
+
+  /// Auditor Amazon feature: amazonOrderedLine.
+  ///
+  /// In en, this message translates to:
+  /// **'Ordered {date}, {total} total'**
+  String amazonOrderedLine(String date, String total);
+
+  /// Auditor Amazon feature: amazonSyncLog.
+  ///
+  /// In en, this message translates to:
+  /// **'Sync log'**
+  String get amazonSyncLog;
+
+  /// Auditor Amazon feature: amazonSyncLogLine.
+  ///
+  /// In en, this message translates to:
+  /// **'{account} · {kind} · {found} found, {added} new'**
+  String amazonSyncLogLine(String account, String kind, int found, int added);
 }
 
 class _AppLocalizationsDelegate
