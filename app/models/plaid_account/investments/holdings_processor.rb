@@ -6,9 +6,15 @@ class PlaidAccount::Investments::HoldingsProcessor
   end
 
   def process
-    holdings.each do |plaid_holding|
-      resolved_security_result = security_resolver.resolve(plaid_security_id: plaid_holding["security_id"])
+    resolved = holdings.map { |h| [ h, security_resolver.resolve(plaid_security_id: h["security_id"]) ] }
+    newest = resolved.to_h { |h, r| [ h.object_id, freshest_prices.for(h, resolved: r) ] }
 
+    # One date for the whole snapshot: the portfolio is read from the provider
+    # holdings on the latest date, so a holding dated a day earlier (one whose
+    # newest price is older) would drop out of it. Each keeps its own price.
+    snapshot_date = newest.values.compact.map(&:date).reject { |d| d > Date.current }.max
+
+    resolved.each do |plaid_holding, resolved_security_result|
       next unless resolved_security_result.security.present?
 
       security = resolved_security_result.security
@@ -16,7 +22,7 @@ class PlaidAccount::Investments::HoldingsProcessor
       # Parse quantity and price into BigDecimal for proper arithmetic
       quantity_bd = parse_decimal(plaid_holding["quantity"])
       # Newest of Plaid's institution price, Plaid's close price and the market price
-      freshest = freshest_prices.for(plaid_holding, resolved: resolved_security_result)
+      freshest = newest[plaid_holding.object_id]
       price_bd = freshest&.amount || parse_decimal(plaid_holding["institution_price"])
 
       # Skip if essential values are missing
@@ -26,7 +32,7 @@ class PlaidAccount::Investments::HoldingsProcessor
       amount_bd = quantity_bd * price_bd
 
       # Normalize date - handle string, Date, or nil
-      holding_date = freshest&.date || parse_date(plaid_holding["institution_price_as_of"]) || Date.current
+      holding_date = snapshot_date || parse_date(plaid_holding["institution_price_as_of"]) || Date.current
 
       import_adapter.import_holding(
         security: security,

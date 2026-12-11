@@ -9,6 +9,24 @@ class PlaidAccount::Investments::HoldingsProcessorTest < ActiveSupport::TestCase
     Security::Price.delete_all
   end
 
+  test "holdings priced on different dates share the newest date and keep their own prices" do
+    @plaid_account.update!(raw_holdings_payload: {
+      securities: [ { "security_id" => "a", "close_price" => 95, "close_price_as_of" => Date.current, "iso_currency_code" => "USD" } ],
+      holdings: [
+        { "security_id" => "a", "quantity" => 10, "institution_price" => 100, "iso_currency_code" => "USD", "institution_price_as_of" => 1.day.ago.to_date },
+        { "security_id" => "b", "quantity" => 5, "institution_price" => 40, "iso_currency_code" => "USD", "institution_price_as_of" => 1.day.ago.to_date }
+      ]
+    })
+    @security_resolver.stubs(:resolve).with(plaid_security_id: "a").returns(OpenStruct.new(security: securities(:aapl), cash_equivalent?: false, brokerage_cash?: false))
+    @security_resolver.stubs(:resolve).with(plaid_security_id: "b").returns(OpenStruct.new(security: securities(:msft), cash_equivalent?: false, brokerage_cash?: false))
+
+    PlaidAccount::Investments::HoldingsProcessor.new(@plaid_account, security_resolver: @security_resolver).process
+
+    rows = Holding.where(account: @plaid_account.current_account, date: Date.current).index_by(&:security_id)
+    assert_equal 95, rows[securities(:aapl).id].price
+    assert_equal 40, rows[securities(:msft).id].price, "still at its own (older) price"
+  end
+
   test "stores a holding at Plaid's newer close price when the institution price is behind" do
     @plaid_account.update!(raw_holdings_payload: {
       securities: [ { "security_id" => "123", "close_price" => 95, "close_price_as_of" => Date.current, "iso_currency_code" => "USD" } ],
@@ -60,7 +78,7 @@ class PlaidAccount::Investments::HoldingsProcessorTest < ActiveSupport::TestCase
                       .with(plaid_security_id: "456")
                       .returns(
                         OpenStruct.new(
-                          security: securities(:aapl),
+                          security: securities(:msft),
                           cash_equivalent?: false,
                           brokerage_cash?: false
                         )
@@ -72,18 +90,20 @@ class PlaidAccount::Investments::HoldingsProcessorTest < ActiveSupport::TestCase
       processor.process
     end
 
-    holdings = Holding.where(account: @plaid_account.current_account).order(:date)
+    holdings = Holding.where(account: @plaid_account.current_account).order(:qty)
 
     assert_equal 100, holdings.first.qty
     assert_equal 100, holdings.first.price
     assert_equal "USD", holdings.first.currency
     assert_equal securities(:aapl), holdings.first.security
-    assert_equal 1.day.ago.to_date, holdings.first.date
+    # One snapshot date for all holdings (the newest), so none drops out of
+    # the portfolio read from the latest provider date.
+    assert_equal Date.current, holdings.first.date
 
     assert_equal 200, holdings.second.qty
     assert_equal 200, holdings.second.price
     assert_equal "USD", holdings.second.currency
-    assert_equal securities(:aapl), holdings.second.security
+    assert_equal securities(:msft), holdings.second.security
     assert_equal Date.current, holdings.second.date
   end
 
@@ -105,7 +125,7 @@ class PlaidAccount::Investments::HoldingsProcessorTest < ActiveSupport::TestCase
     # Create a future AAPL holding that should NOT be deleted
     future_aapl_holding = account.holdings.create!(
       security: securities(:aapl),
-      date: Date.current,
+      date: 1.day.from_now.to_date,
       qty: 80,
       price: 180,
       amount: 14400,
@@ -168,8 +188,9 @@ class PlaidAccount::Investments::HoldingsProcessorTest < ActiveSupport::TestCase
 
     # Should have the correct holdings from Plaid
     assert account.holdings.exists?(security: securities(:msft), date: Date.current, qty: 50)
-    assert account.holdings.exists?(security: third_security, date: 1.day.ago.to_date, qty: 75)
-    assert account.holdings.exists?(security: securities(:aapl), date: 1.day.ago.to_date, qty: 100)
+    # All of one snapshot's holdings share its newest date
+    assert account.holdings.exists?(security: third_security, date: Date.current, qty: 75)
+    assert account.holdings.exists?(security: securities(:aapl), date: Date.current, qty: 100)
   end
 
   test "continues processing other holdings when security resolution fails" do
