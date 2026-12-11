@@ -87,8 +87,12 @@ class PlaidItemTest < ActiveSupport::TestCase
 
   test "missing data products are the supported ones the institution offers but the item lacks" do
     @plaid_item.update!(available_products: %w[liabilities investments identity], billed_products: %w[investments transactions])
+    @plaid_item.plaid_accounts.first.update!(plaid_type: "credit")
 
     assert_equal [ "liabilities" ], @plaid_item.missing_data_products
+
+    @plaid_item.plaid_accounts.update_all(plaid_type: "investment")
+    assert_empty @plaid_item.reload.missing_data_products, "liabilities is pointless without a card or loan"
   end
 
   test "get_update_link_token can enable account selection" do

@@ -166,7 +166,10 @@ class PlaidItem < ApplicationRecord
   # given consent for (e.g. liabilities on a card linked through an investment
   # link). Updating the connection asks for them.
   def missing_data_products
-    (Provider::Plaid::SUPPORTED_PLAID_PRODUCTS & available_products.map(&:to_s)) - consented_products
+    missing = (Provider::Plaid::SUPPORTED_PLAID_PRODUCTS & available_products.map(&:to_s)) - consented_products
+    # Liabilities only describes credit cards and loans.
+    missing -= [ "liabilities" ] unless plaid_accounts.any? { |a| a.plaid_type.in?(%w[credit loan]) }
+    missing
   end
 
   def supports_product?(product)
