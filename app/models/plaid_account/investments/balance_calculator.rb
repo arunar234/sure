@@ -48,18 +48,36 @@ class PlaidAccount::Investments::BalanceCalculator
       plaid_account.raw_holdings_payload&.dig("holdings") || []
     end
 
+    # Plaid's total less the holdings at Plaid's prices. Fidelity (at least)
+    # prices the total and the holdings at different moments, so on a volatile
+    # day this residue swings above and below zero with no cash in the account.
+    # Plaid's available balance is the cash that's really there: when the
+    # residue falls outside 0..available, it's the mismatch, not cash.
     def calculate_investment_brokerage_cash
-      total_investment_account_value - true_holdings_value
+      reported = plaid_account.current_balance || plaid_account.available_balance
+      return reported if reported.nil?
+
+      residue = reported - institution_holdings_value
+      available = plaid_account.available_balance
+      return residue if available.nil? || available.negative? || plaid_account.current_balance.nil? || true_holdings.empty?
+
+      residue.clamp(0.to_d, available.to_d)
     end
 
     # Plaid's `current_balance` is the "total account value" (Plaid guarantees `current_balance`
     # AND/OR `available_balance`), but it is priced like the holdings, which can trail the market.
     # Holdings with a newer price (see FreshestPrices) move the total by the difference.
+    # Holdings at their newest price plus the brokerage cash. When Plaid's
+    # total and holdings agree this equals the total moved by any repricing.
     def total_investment_account_value
       reported = plaid_account.current_balance || plaid_account.available_balance
       return reported if reported.nil?
 
-      reported + true_holdings.sum { |h, resolved| freshest_prices.value_change(h, resolved: resolved) }
+      true_holdings_value + calculate_investment_brokerage_cash
+    end
+
+    def institution_holdings_value
+      true_holdings.sum { |h, _| h["quantity"].to_d * h["institution_price"].to_d }
     end
 
     # Plaid holdings at their newest price, LESS "brokerage cash" holdings (that we've manually identified)

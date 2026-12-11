@@ -80,4 +80,44 @@ class PlaidAccount::Investments::BalanceCalculatorTest < ActiveSupport::TestCase
     # We back this $3,000 from the $4,000 total to get $1,000 in cash balance.
     assert_equal 1000, balance_calculator.cash_balance
   end
+
+  test "a total priced at a different moment than the holdings isn't counted as cash" do
+    calc = calculator(current: 23958.41, available: 0, holdings: [ [ "ibit", 784.833, 26.85 ], [ "slv", 39.819, 40.72 ] ])
+
+    assert_equal 0, calc.cash_balance
+    assert_in_delta 784.833 * 26.85 + 39.819 * 40.72, calc.balance, 0.01
+  end
+
+  test "a total below the holdings doesn't make cash negative" do
+    calc = calculator(current: 26133.89, available: 0, holdings: [ [ "ibit", 746.874, 37.19 ] ])
+
+    assert_equal 0, calc.cash_balance
+    assert_in_delta 746.874 * 37.19, calc.balance, 0.01
+  end
+
+  test "real cash up to the available balance is kept" do
+    calc = calculator(current: 10_500, available: 600, holdings: [ [ "voo", 10, 1000 ] ])
+
+    assert_equal 500, calc.cash_balance
+    assert_equal 10_500, calc.balance
+  end
+
+  test "a margin account with a negative available balance keeps Plaid's total" do
+    calc = calculator(current: 9_000, available: -1_000, holdings: [ [ "voo", 10, 1000 ] ])
+
+    assert_equal(-1_000, calc.cash_balance)
+    assert_equal 9_000, calc.balance
+  end
+
+  private
+    def calculator(current:, available:, holdings:)
+      @plaid_account.update!(current_balance: current, available_balance: available, raw_holdings_payload: {
+        holdings: holdings.map { |id, qty, price| { security_id: id, quantity: qty, institution_price: price, institution_price_as_of: Date.current.to_s, iso_currency_code: "USD" } },
+        securities: holdings.map { |id, _, _| { security_id: id, ticker_symbol: id.upcase, type: "etf" } }
+      })
+      resolver = PlaidAccount::Investments::SecurityResolver.new(@plaid_account)
+      security = Security.create!(ticker: "CALCTEST#{SecureRandom.hex(2)}", name: "Calc test")
+      resolver.stubs(:resolve).returns(PlaidAccount::Investments::SecurityResolver::Response.new(security: security, cash_equivalent?: false, brokerage_cash?: false))
+      PlaidAccount::Investments::BalanceCalculator.new(@plaid_account, security_resolver: resolver)
+    end
 end
