@@ -49,7 +49,8 @@ class PlaidItem < ApplicationRecord
       redirect_url: redirect_url,
       region: plaid_region,
       access_token: access_token,
-      account_selection_enabled: account_selection_enabled
+      account_selection_enabled: account_selection_enabled,
+      additional_consented_products: missing_data_products
     )
   rescue Plaid::ApiError => e
     error_body = begin
@@ -159,6 +160,13 @@ class PlaidItem < ApplicationRecord
     )
 
     save!
+  end
+
+  # Data products the institution offers for this Item that it hasn't been
+  # given consent for (e.g. liabilities on a card linked through an investment
+  # link). Updating the connection asks for them.
+  def missing_data_products
+    (Provider::Plaid::SUPPORTED_PLAID_PRODUCTS & available_products.map(&:to_s)) - consented_products
   end
 
   def supports_product?(product)

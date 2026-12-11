@@ -106,6 +106,7 @@ class ProviderConnectionStatus
       accounts: accounts_payload,
       sync: sync_payload,
       sync_schedule: sync_schedule_payload,
+      missing_data_products: item.respond_to?(:missing_data_products) ? item.missing_data_products : [],
       created_at: item.created_at,
       updated_at: item.updated_at
     }

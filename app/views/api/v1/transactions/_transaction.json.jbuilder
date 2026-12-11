@@ -94,6 +94,7 @@ transfer = transaction.transfer
 if transfer.present?
   json.transfer do
     json.id transfer.id
+    json.status transfer.status
 
     # Other transaction in the transfer
     if transfer.inflow_transaction_id == transaction.id

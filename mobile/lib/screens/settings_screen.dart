@@ -45,6 +45,36 @@ class _SettingsScreenState extends State<SettingsScreen> {
   bool _biometricSupported = false;
   bool _biometricEnabled = false;
   bool _isTogglingBiometric = false;
+  int _lockGraceSeconds = 300;
+
+  static const _graceOptions = [0, 60, 300, 900, 3600];
+
+  static String _graceLabel(int s) => switch (s) {
+        0 => 'Every time you return',
+        60 => 'After 1 minute away',
+        3600 => 'After 1 hour away',
+        _ => 'After ${s ~/ 60} minutes away',
+      };
+
+  Future<void> _pickLockGrace() async {
+    final picked = await showModalBottomSheet<int>(
+      context: context,
+      showDragHandle: true,
+      builder: (context) => SafeArea(
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          for (final s in _graceOptions)
+            ListTile(
+              title: Text(_graceLabel(s)),
+              trailing: s == _lockGraceSeconds ? const Icon(Icons.check) : null,
+              onTap: () => Navigator.pop(context, s),
+            ),
+        ]),
+      ),
+    );
+    if (picked == null) return;
+    await PreferencesService.instance.setLockGraceSeconds(picked);
+    if (mounted) setState(() => _lockGraceSeconds = picked);
+  }
   List<CustomProxyHeader> _customHeaders = [];
   bool _isCheckingForUpdate = false;
   late final Upgrader _manualUpgrader;
@@ -144,6 +174,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   Future<void> _loadBiometricState() async {
+    final grace = await PreferencesService.instance.getLockGraceSeconds();
+    if (mounted) setState(() => _lockGraceSeconds = grace);
     final supported = await BiometricService.instance.isDeviceSupported();
     final enabled = await PreferencesService.instance.getBiometricEnabled();
     if (!supported && enabled) {
@@ -823,6 +855,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
               subtitle: Text(l.settingsBiometricEnableContent),
               value: _biometricEnabled,
               onChanged: _isTogglingBiometric ? null : _toggleBiometric,
+            ),
+          if (_biometricSupported && _biometricEnabled)
+            ListTile(
+              leading: const Icon(Icons.timer_outlined),
+              title: const Text('Require Face ID'),
+              subtitle: Text(_graceLabel(_lockGraceSeconds)),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: _pickLockGrace,
             ),
 
           const Divider(),

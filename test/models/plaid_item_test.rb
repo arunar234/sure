@@ -85,13 +85,20 @@ class PlaidItemTest < ActiveSupport::TestCase
     assert_predicate @plaid_item.reload, :requires_update?
   end
 
+  test "missing data products are the supported ones the institution offers but the item lacks" do
+    @plaid_item.update!(available_products: %w[liabilities investments identity], billed_products: %w[investments transactions])
+
+    assert_equal [ "liabilities" ], @plaid_item.missing_data_products
+  end
+
   test "get_update_link_token can enable account selection" do
     Family.any_instance.expects(:get_link_token).with(
       webhooks_url: "https://example.com/webhooks",
       redirect_url: "https://example.com/accounts",
       region: @plaid_item.plaid_region,
       access_token: @plaid_item.access_token,
-      account_selection_enabled: true
+      account_selection_enabled: true,
+      additional_consented_products: @plaid_item.missing_data_products
     ).returns("link-token")
 
     result = @plaid_item.get_update_link_token(

@@ -26,6 +26,9 @@ class FeedTransaction {
     this.pending = false,
     this.excluded = false,
     this.kind,
+    this.transferId,
+    this.transferStatus,
+    this.transferOtherAccount,
     this.raw = const {},
   });
 
@@ -47,7 +50,15 @@ class FeedTransaction {
   final bool pending;
   final bool excluded;
   final String? kind;
+
+  /// Set when this is one leg of a transfer between your own accounts.
+  final String? transferId;
+  final String? transferStatus;
+  final String? transferOtherAccount;
   final Map<String, dynamic> raw;
+
+  bool get isConfirmedTransfer => transferId != null && transferStatus == 'confirmed';
+  bool get isTransferLike => isConfirmedTransfer || kind == 'funds_movement' || (kind?.contains('transfer') ?? false) || kind == 'cc_payment' || kind == 'loan_payment' || kind == 'investment_contribution';
 
   double get amount => signedCents / 100;
   String get displayName => (merchantName?.isNotEmpty ?? false) ? merchantName! : name;
@@ -57,6 +68,7 @@ class FeedTransaction {
     final category = m('category');
     final merchant = m('merchant');
     final account = m('account');
+    final transfer = m('transfer');
     return FeedTransaction(
       id: j['id'].toString(),
       date: DateTime.tryParse(j['date']?.toString() ?? '') ?? DateTime.now(),
@@ -74,6 +86,9 @@ class FeedTransaction {
       pending: j['pending'] == true,
       excluded: j['excluded'] == true,
       kind: j['kind']?.toString(),
+      transferId: transfer?['id']?.toString(),
+      transferStatus: transfer?['status']?.toString(),
+      transferOtherAccount: (transfer?['other_account'] as Map?)?['name']?.toString(),
       raw: j,
     );
   }
@@ -98,8 +113,12 @@ class Holding {
   /// Average cost per share, when known.
   final double? avgCost;
 
-  double? get gain => avgCost == null ? null : value - qty * avgCost!;
-  double? get gainPercent => (avgCost == null || avgCost == 0) ? null : (price - avgCost!) / avgCost! * 100;
+  /// Known only when Plaid reports a positive average cost (it reports 0 when
+  /// it doesn't know, e.g. vested RSU shares).
+  bool get hasCost => avgCost != null && avgCost! > 0;
+  double? get cost => hasCost ? qty * avgCost! : null;
+  double? get gain => hasCost ? value - qty * avgCost! : null;
+  double? get gainPercent => hasCost ? (price - avgCost!) / avgCost! * 100 : null;
 }
 
 class SeriesPoint {
@@ -257,4 +276,44 @@ class AuditorApi {
 
   static String _d(DateTime d) =>
       '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+
+  /// Auto-matched transfer pairs waiting to be confirmed.
+  Future<Page<PendingTransfer>> pendingTransfers({int page = 1}) async {
+    final body = await _get('/api/v1/transfers', {'status': 'pending', 'per_page': 100, 'page': page});
+    final items = _list(body['transfers']).map(PendingTransfer.fromJson).toList();
+    return Page(items, totalPages: _pages(body), totalCount: _count(body, items.length));
+  }
+
+  Future<void> decideTransfer(String id, {required bool confirm}) async {
+    final res = await _client
+        .post(Uri.parse('${ApiConfig.baseUrl}/api/v1/transfers/$id/${confirm ? 'confirm' : 'reject'}'), headers: ApiConfig.getAuthHeaders(token))
+        .timeout(const Duration(seconds: 20));
+    if (res.statusCode != 200 && res.statusCode != 204) throw ApiException(res.statusCode);
+  }
+}
+
+class PendingTransfer {
+  const PendingTransfer({required this.id, required this.date, required this.amount, required this.fromAccount, required this.toAccount, required this.fromName, required this.toName});
+  final String id;
+  final DateTime date;
+  final String amount;
+  final String fromAccount;
+  final String toAccount;
+  final String fromName;
+  final String toName;
+
+  factory PendingTransfer.fromJson(Map<String, dynamic> j) {
+    Map<String, dynamic> side(String k) => (j[k] as Map?)?.cast<String, dynamic>() ?? const {};
+    String acct(Map<String, dynamic> t) => ((t['account'] as Map?)?['name'] ?? '').toString();
+    final out = side('outflow_transaction'), inn = side('inflow_transaction');
+    return PendingTransfer(
+      id: j['id'].toString(),
+      date: DateTime.tryParse(j['date']?.toString() ?? '') ?? DateTime.now(),
+      amount: j['amount']?.toString() ?? '',
+      fromAccount: acct(out),
+      toAccount: acct(inn),
+      fromName: out['name']?.toString() ?? '',
+      toName: inn['name']?.toString() ?? '',
+    );
+  }
 }

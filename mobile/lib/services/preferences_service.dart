@@ -40,6 +40,20 @@ class PreferencesService {
     await prefs.setBool(_groupByTypeKey, value);
   }
 
+  static const _lockGraceKey = 'biometric_lock_grace_seconds';
+
+  /// How long the app can be in the background before Face ID is asked
+  /// again. 0 = every time.
+  Future<int> getLockGraceSeconds() async {
+    final prefs = await _preferences;
+    return prefs.getInt(_lockGraceKey) ?? 300;
+  }
+
+  Future<void> setLockGraceSeconds(int seconds) async {
+    final prefs = await _preferences;
+    await prefs.setInt(_lockGraceKey, seconds);
+  }
+
   Future<bool> getBiometricEnabled() async {
     final prefs = await _preferences;
     // On by default: this app holds finance data. Callers still check the

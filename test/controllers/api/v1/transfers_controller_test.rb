@@ -188,7 +188,39 @@ class Api::V1::TransfersControllerTest < ActionDispatch::IntegrationTest
     api_key_without_read&.destroy
   end
 
+  test "confirms a pending match so both legs become a transfer" do
+    @transfer.update!(status: "pending")
+    post confirm_api_v1_transfer_url(@transfer), headers: write_headers
+
+    assert_response :success
+    assert @transfer.reload.confirmed?
+    assert_equal "confirmed", response.parsed_body["status"]
+  end
+
+  test "rejects a match so it isn't suggested again" do
+    @transfer.update!(status: "pending")
+    inflow_id, outflow_id = @transfer.inflow_transaction_id, @transfer.outflow_transaction_id
+
+    post reject_api_v1_transfer_url(@transfer), headers: write_headers
+
+    assert_response :no_content
+    assert_not Transfer.exists?(@transfer.id)
+    assert RejectedTransfer.exists?(inflow_transaction_id: inflow_id, outflow_transaction_id: outflow_id)
+  end
+
+  test "confirm and reject need write scope and the family's own transfer" do
+    post confirm_api_v1_transfer_url(@transfer), headers: api_headers(@api_key)
+    assert_response :forbidden
+
+    post confirm_api_v1_transfer_url(@other_transfer), headers: write_headers
+    assert_response :not_found
+  end
+
   private
+    def write_headers
+      @write_key ||= ApiKey.create!(user: @user, name: "Write", scopes: [ "read_write" ], source: "mobile", display_key: "write_#{SecureRandom.hex(8)}")
+      api_headers(@write_key)
+    end
 
     def create_transaction(account, amount:, date:, name:)
       entry = account.entries.create!(

@@ -42,7 +42,7 @@ class Provider::Plaid
     raise JWT::VerificationError, "Invalid webhook body hash" unless ActiveSupport::SecurityUtils.secure_compare(expected_hash, actual_hash)
   end
 
-  def get_link_token(user_id:, webhooks_url:, redirect_url:, accountable_type: nil, access_token: nil, account_selection_enabled: false)
+  def get_link_token(user_id:, webhooks_url:, redirect_url:, accountable_type: nil, access_token: nil, account_selection_enabled: false, additional_consented_products: [])
     request_params = {
       user: { client_user_id: user_id },
       client_name: "Sure Finances",
@@ -55,6 +55,8 @@ class Provider::Plaid
     if access_token.present?
       request_params[:access_token] = access_token
       request_params[:update] = { account_selection_enabled: true } if account_selection_enabled
+      # Update mode can ask for consent to products the Item doesn't have yet.
+      request_params[:additional_consented_products] = additional_consented_products if additional_consented_products.any? && !eu?
     else
       request_params[:transactions] = { days_requested: MAX_HISTORY_DAYS }
       request_params[:products] = [ get_primary_product(accountable_type) ]

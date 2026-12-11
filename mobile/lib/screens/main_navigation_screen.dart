@@ -3,7 +3,6 @@ import 'package:provider/provider.dart';
 
 import '../providers/auth_provider.dart';
 import '../providers/privacy_provider.dart';
-import '../widgets/sure_logo.dart';
 import 'chat_list_screen.dart';
 import '../v2/home_screen.dart';
 import '../v2/transactions_screen.dart';
@@ -63,6 +62,13 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
     AuthProvider authProvider,
     bool introLayout,
   ) async {
+    // Tapping the tab you're on scrolls it back to the top.
+    if (!introLayout && index == _currentIndex) {
+      if (index == 0) _homeKey.currentState?.scrollToTop();
+      if (index == _transactionsTab) _transactionsKey.currentState?.scrollToTop();
+      return;
+    }
+
     final chatIndex = introLayout ? 1 : 5;
 
     if ((introLayout || _showAssistant) && index == chatIndex && !authProvider.aiEnabled) {
@@ -77,9 +83,7 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
         _currentIndex = index;
       });
 
-      if (!introLayout && index == 0) {
-        _homeKey.currentState?.refresh();
-      }
+
     }
   }
 
@@ -109,20 +113,12 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
   PreferredSizeWidget _buildTopBar(AuthProvider authProvider, bool introLayout) {
     return AppBar(
       automaticallyImplyLeading: false,
-      toolbarHeight: 60,
+      toolbarHeight: 48,
       elevation: 0,
       titleSpacing: 0,
       centerTitle: false,
       actionsPadding: EdgeInsets.zero,
-      title: Container(
-        width: 60,
-        height: 60,
-        alignment: Alignment.topLeft,
-        child: const Padding(
-          padding: EdgeInsets.only(top: 12, left: 12),
-          child: SureLogo(),
-        ),
-      ),
+
       actions: [
         Padding(
           padding: const EdgeInsets.only(right: 12),

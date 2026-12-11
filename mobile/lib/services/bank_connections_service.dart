@@ -23,6 +23,7 @@ class BankConnection {
     this.intervalMinutes,
     this.nextRunAt,
     this.intervalOptions = const [],
+    this.missingDataProducts = const [],
   });
 
   final String id;
@@ -43,6 +44,10 @@ class BankConnection {
   final int? intervalMinutes;
   final DateTime? nextRunAt;
   final List<int> intervalOptions;
+
+  /// Plaid data the bank offers that this connection hasn't been allowed to
+  /// share yet (e.g. "liabilities").
+  final List<String> missingDataProducts;
 
   bool get schedulable => intervalOptions.isNotEmpty;
   bool get hasError => requiresUpdate || errorMessage != null || status == 'requires_update' || status == 'error';
@@ -71,6 +76,7 @@ class BankConnection {
       intervalMinutes: (schedule?['interval_minutes'] as num?)?.toInt(),
       nextRunAt: DateTime.tryParse(schedule?['next_run_at']?.toString() ?? '')?.toLocal(),
       intervalOptions: ((schedule?['options'] as List?) ?? const []).whereType<num>().map((e) => e.toInt()).toList(),
+      missingDataProducts: ((j['missing_data_products'] as List?) ?? const []).map((e) => e.toString()).toList(),
     );
   }
 }

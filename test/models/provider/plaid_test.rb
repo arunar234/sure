@@ -121,6 +121,22 @@ class Provider::PlaidTest < ActiveSupport::TestCase
     assert_equal "response", result
   end
 
+  test "an update link token asks for consent to additional products" do
+    request = mock
+    Plaid::LinkTokenCreateRequest.expects(:new).with do |params|
+      params[:access_token] == "access-token" && params[:additional_consented_products] == [ "liabilities" ]
+    end.returns(request)
+    @plaid.client.expects(:link_token_create).with(request).returns("response")
+
+    @plaid.get_link_token(
+      user_id: "test-user-id",
+      webhooks_url: "https://example.com/webhooks",
+      redirect_url: @redirect_url,
+      access_token: "access-token",
+      additional_consented_products: [ "liabilities" ]
+    )
+  end
+
   test "exchanges public token" do
     VCR.use_cassette("plaid/exchange_public_token") do
       public_token = @plaid.create_public_token

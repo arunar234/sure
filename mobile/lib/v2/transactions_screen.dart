@@ -22,6 +22,7 @@ class V2TransactionsScreen extends StatefulWidget {
 }
 
 class V2TransactionsScreenState extends State<V2TransactionsScreen> {
+  final _scroll = ScrollController();
   TxnFilter _filter = TxnFilter.all;
   String _search = '';
   Timer? _debounce;
@@ -42,8 +43,13 @@ class V2TransactionsScreenState extends State<V2TransactionsScreen> {
 
   @override
   void dispose() {
+    _scroll.dispose();
     _debounce?.cancel();
     super.dispose();
+  }
+
+  void scrollToTop() {
+    if (_scroll.hasClients) _scroll.animateTo(0, duration: V2.medium, curve: V2.ease);
   }
 
   /// Shows uncategorized transactions (from Home's "To review").
@@ -183,13 +189,13 @@ class V2TransactionsScreenState extends State<V2TransactionsScreen> {
       ),
       const SizedBox(height: 10),
       if (_spentThisMonth != null)
-        V2Card(
+        V2FadeIn(child: V2Card(
           padding: const EdgeInsets.all(14),
           child: Row(children: [
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Text('Spent in ${DateFormat.MMMM().format(now)}', style: TextStyle(fontSize: 13, color: V2.subtle(context))),
-                Text(V2.money(_spentThisMonth!, hidden: hidden, decimals: 0), style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w700, fontFeatures: V2.tabular)),
+                V2AnimatedText(V2.money(_spentThisMonth!, hidden: hidden, decimals: 0), style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w700, fontFeatures: V2.tabular)),
               ]),
             ),
             if (delta != null)
@@ -199,12 +205,12 @@ class V2TransactionsScreenState extends State<V2TransactionsScreen> {
                     style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600, fontFeatures: V2.tabular, color: delta <= 0 ? V2.green(context) : V2.red(context))),
               ]),
           ]),
-        ),
+        )),
       if (_error != null) V2Message(_error!, isError: true),
     ];
 
     if (_items.isEmpty && _error == null) {
-      children.add(V2Message(_loading || _page == 0 ? 'Loading…' : 'Nothing here.'));
+      children.add(_loading || _page == 0 ? const Padding(padding: EdgeInsets.only(top: 14), child: V2Skeleton(rows: 6)) : const V2Message('Nothing here.'));
     } else {
       DateTime? day;
       var group = <Widget>[];
@@ -212,14 +218,16 @@ class V2TransactionsScreenState extends State<V2TransactionsScreen> {
         if (group.isNotEmpty) children.add(V2Group(children: group));
         group = [];
       }
-      for (final t in _items) {
+      // A confirmed transfer shows once (its outgoing leg, as "From → To").
+      final visible = _items.where((t) => !(t.isConfirmedTransfer && t.signedCents > 0));
+      for (final t in visible) {
         final d = DateTime(t.date.year, t.date.month, t.date.day);
         if (day != d) {
           flush();
           children.add(V2DayHeader(d));
           day = d;
         }
-        group.add(V2TransactionRow(t: t, hidden: hidden, onTap: () => showTransactionSheet(context, t, onChanged: reload)));
+        group.add(V2TransactionRow(t: t, hidden: hidden, mergeTransfer: true, onTap: () => showTransactionSheet(context, t, onChanged: reload)));
       }
       flush();
       if (_page < _totalPages) children.add(const Padding(padding: EdgeInsets.all(16), child: Center(child: CircularProgressIndicator(strokeWidth: 2))));
@@ -234,6 +242,7 @@ class V2TransactionsScreenState extends State<V2TransactionsScreen> {
         child: RefreshIndicator(
           onRefresh: reload,
           child: ListView(
+            controller: _scroll,
             physics: const AlwaysScrollableScrollPhysics(),
             padding: const EdgeInsets.fromLTRB(V2.pad, 0, V2.pad, 32),
             children: children,

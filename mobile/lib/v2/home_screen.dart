@@ -1,22 +1,26 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 
 import '../models/account.dart';
 import '../providers/accounts_provider.dart';
 import '../providers/auth_provider.dart';
 import '../providers/privacy_provider.dart';
+import '../screens/manage/bank_sync_screen.dart';
 import '../services/amazon_service.dart';
+import '../services/bank_connections_service.dart';
 import '../services/bank_sync_service.dart';
 import 'account_screen.dart';
 import 'api.dart';
 import 'transaction_sheet.dart';
+import 'transfer_review_screen.dart';
 import 'ui.dart';
 
-/// Home: net worth and its trend, what needs attention, accounts by type and
-/// the latest transactions. Shows saved balances at once, then refreshes from
-/// the server and asks it to check the banks.
+/// Home: net worth and its trend, problems that need you, things to review,
+/// accounts by type and the latest transactions. Shows saved balances at
+/// once, then refreshes from the server and asks it to check the banks.
 class V2HomeScreen extends StatefulWidget {
   const V2HomeScreen({super.key, this.onSeeAllTransactions, this.onOpenAmazon, this.onReviewUncategorized});
 
@@ -39,11 +43,15 @@ class V2HomeScreenState extends State<V2HomeScreen> with WidgetsBindingObserver 
   ];
   static const _bankSyncEvery = Duration(minutes: 10);
 
+  final _scroll = ScrollController();
   String _period = 'last_30_days';
   List<SeriesPoint> _series = const [];
-  List<FeedTransaction> _recent = const [];
+  SeriesPoint? _scrubbed;
+  List<FeedTransaction>? _recent;
   int? _uncategorized;
+  int? _transfersToConfirm;
   double? _amazonAtRisk;
+  List<BankConnection> _brokenConnections = const [];
   final Set<String> _expanded = {};
   DateTime? _lastBankSync;
   bool _bankSyncing = false;
@@ -63,7 +71,12 @@ class V2HomeScreenState extends State<V2HomeScreen> with WidgetsBindingObserver 
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _ticker?.cancel();
+    _scroll.dispose();
     super.dispose();
+  }
+
+  void scrollToTop() {
+    if (_scroll.hasClients) _scroll.animateTo(0, duration: V2.medium, curve: V2.ease);
   }
 
   @override
@@ -81,10 +94,7 @@ class V2HomeScreenState extends State<V2HomeScreen> with WidgetsBindingObserver 
     final token = await _token();
     if (token == null || !mounted) return;
     final accounts = context.read<AccountsProvider>();
-    await Future.wait([
-      accounts.fetchAccounts(accessToken: token, forceSync: true),
-      _loadExtras(token),
-    ]);
+    await Future.wait([accounts.fetchAccounts(accessToken: token, forceSync: true), _loadExtras(token)]);
 
     final last = _lastBankSync;
     if (!mounted || _bankSyncing || (!forceBankSync && last != null && DateTime.now().difference(last) < _bankSyncEvery)) return;
@@ -93,9 +103,7 @@ class V2HomeScreenState extends State<V2HomeScreen> with WidgetsBindingObserver 
     final done = await BankSyncService().syncAndWait(accessToken: token);
     if (!mounted) return;
     setState(() => _bankSyncing = false);
-    if (done) {
-      await Future.wait([accounts.fetchAccounts(accessToken: token, forceSync: true), _loadExtras(token)]);
-    }
+    if (done) await Future.wait([accounts.fetchAccounts(accessToken: token, forceSync: true), _loadExtras(token)]);
   }
 
   Future<void> _loadExtras(String token) async {
@@ -103,9 +111,11 @@ class V2HomeScreenState extends State<V2HomeScreen> with WidgetsBindingObserver 
     final since = DateTime.now().subtract(const Duration(days: 90));
     await Future.wait([
       _loadSeries(api),
-      api.transactions(perPage: 6).then((p) => _recent = p.items).catchError((_) => _recent),
+      api.transactions(perPage: 8).then((p) => _recent = p.items.where((t) => !(t.isConfirmedTransfer && t.signedCents > 0)).take(6).toList()).catchError((_) => _recent ?? const <FeedTransaction>[]),
       api.transactions(uncategorized: true, perPage: 1, startDate: since).then((p) => _uncategorized = p.totalCount).catchError((_) => _uncategorized ?? 0),
+      api.pendingTransfers().then((p) => _transfersToConfirm = p.totalCount).catchError((_) => _transfersToConfirm ?? 0),
       AmazonService().fetch(accessToken: token).then((a) => _amazonAtRisk = a.moneyAtRisk).catchError((_) => _amazonAtRisk ?? 0),
+      BankConnectionsService().list(accessToken: token).then((c) => _brokenConnections = c.where((x) => x.hasError).toList()).catchError((_) => _brokenConnections),
     ]);
     if (mounted) setState(() {});
   }
@@ -123,76 +133,128 @@ class V2HomeScreenState extends State<V2HomeScreen> with WidgetsBindingObserver 
     if (token != null) await _loadSeries(AuditorApi(token: token));
   }
 
-  void _openAccount(Account a) => Navigator.push(context, MaterialPageRoute(builder: (_) => V2AccountScreen(account: a))).then((_) => refresh());
+  void _open(Widget screen) => Navigator.push(context, MaterialPageRoute(builder: (_) => screen)).then((_) => refresh());
 
   @override
   Widget build(BuildContext context) {
     final provider = context.watch<AccountsProvider>();
     final hidden = context.watch<PrivacyProvider>().hidden;
     final accounts = provider.accounts;
-    final change = _series.length >= 2 ? _series.last.value - _series.first.value : null;
-    final changePct = (change != null && _series.first.value != 0) ? change / _series.first.value.abs() * 100 : null;
+    final scrub = _scrubbed;
+    final first = _series.isNotEmpty ? _series.first.value : null;
+    final shown = scrub?.value ?? (_series.isNotEmpty ? _series.last.value : null);
+    final change = (first != null && shown != null) ? shown - first : null;
+    final changePct = (change != null && first != null && first != 0) ? change / first.abs() * 100 : null;
     final periodLabel = _periods.firstWhere((p) => p.$1 == _period).$2;
+    final headline = scrub != null
+        ? V2.money(scrub.value, hidden: hidden)
+        : (hidden ? V2.money(0, hidden: true) : (provider.netWorthFormatted ?? '—'));
+
+    final attention = <Widget>[
+      if ((_amazonAtRisk ?? 0) > 0)
+        _AttentionTile(
+          icon: Icons.receipt_long_outlined,
+          title: 'Amazon refunds missing',
+          value: V2.money(_amazonAtRisk!, hidden: hidden),
+          detail: 'refunded by Amazon, not on your card',
+          color: V2.red(context),
+          onTap: widget.onOpenAmazon,
+        ),
+      for (final c in _brokenConnections)
+        _AttentionTile(
+          icon: Icons.link_off,
+          title: '${c.institution} isn\'t syncing',
+          value: c.requiresUpdate ? 'Sign in again' : 'Sync failed',
+          detail: 'balances may be out of date',
+          color: V2.red(context),
+          onTap: () => _open(BankConnectionScreen(connection: c)),
+        ),
+    ];
+    final review = <Widget>[
+      if ((_transfersToConfirm ?? 0) > 0)
+        _ReviewRow(icon: Icons.swap_horiz, title: 'Transfers to confirm', count: _transfersToConfirm!, onTap: () => _open(const TransferReviewScreen())),
+      if ((_uncategorized ?? 0) > 0)
+        _ReviewRow(icon: Icons.label_outline, title: 'Uncategorized, last 90 days', count: _uncategorized!, onTap: widget.onReviewUncategorized),
+    ];
 
     return Scaffold(
-      body: SafeArea(bottom: false, child: RefreshIndicator(
-        onRefresh: () => refresh(forceBankSync: true),
-        child: ListView(
-          physics: const AlwaysScrollableScrollPhysics(),
-          padding: const EdgeInsets.fromLTRB(V2.pad, 0, V2.pad, 32),
-          children: [
-            const V2LargeTitle('Home'),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 4),
-              child: Text('Net worth · ${_freshness(provider)}', style: TextStyle(fontSize: 13, color: V2.subtle(context))),
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(4, 2, 4, 0),
-              child: Text(
-                hidden ? V2.money(0, hidden: true) : (provider.netWorthFormatted ?? '—'),
-                style: const TextStyle(fontSize: 40, fontWeight: FontWeight.w700, letterSpacing: -0.5, fontFeatures: V2.tabular),
-              ),
-            ),
-            if (change != null)
+      body: SafeArea(
+        bottom: false,
+        child: RefreshIndicator(
+          onRefresh: () => refresh(forceBankSync: true),
+          child: ListView(
+            controller: _scroll,
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: const EdgeInsets.fromLTRB(V2.pad, 0, V2.pad, 32),
+            children: [
+              const V2LargeTitle('Home'),
               Padding(
-                padding: const EdgeInsets.fromLTRB(4, 2, 4, 6),
-                child: Text.rich(TextSpan(children: [
-                  TextSpan(
-                    text: '${change >= 0 ? '▲' : '▼'} ${V2.money(change.abs(), hidden: hidden, decimals: 0)}${changePct == null ? '' : ' (${changePct.abs().toStringAsFixed(1)}%)'}',
-                    style: TextStyle(color: change >= 0 ? V2.green(context) : V2.red(context), fontWeight: FontWeight.w500),
-                  ),
-                  TextSpan(text: '  $periodLabel', style: TextStyle(color: V2.subtle(context))),
-                ])),
+                padding: const EdgeInsets.symmetric(horizontal: 4),
+                child: V2AnimatedText(
+                  scrub != null ? DateFormat.yMMMd().format(scrub.date) : 'Net worth · ${_freshness(provider)}',
+                  style: TextStyle(fontSize: 13, color: V2.subtle(context)),
+                ),
               ),
-            V2LineChart(points: _series, height: 80),
-            const SizedBox(height: 10),
-            V2Chips<String>(options: _periods, selected: _period, onSelected: _selectPeriod),
-            if ((_amazonAtRisk ?? 0) > 0 || (_uncategorized ?? 0) > 0) ...[
-              const V2Section('Needs attention'),
-              Row(children: [
-                if ((_amazonAtRisk ?? 0) > 0)
-                  Expanded(child: _AttentionTile(title: 'Amazon refunds', value: V2.money(_amazonAtRisk!, hidden: hidden), color: V2.red(context), detail: 'missing card credits', onTap: widget.onOpenAmazon)),
-                if ((_amazonAtRisk ?? 0) > 0 && (_uncategorized ?? 0) > 0) const SizedBox(width: 10),
-                if ((_uncategorized ?? 0) > 0)
-                  Expanded(child: _AttentionTile(title: 'To review', value: '$_uncategorized', color: V2.amber(context), detail: 'uncategorized', onTap: widget.onReviewUncategorized)),
-              ]),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(4, 2, 4, 0),
+                child: Text(headline, style: const TextStyle(fontSize: 40, fontWeight: FontWeight.w700, letterSpacing: -0.5, fontFeatures: V2.tabular)),
+              ),
+              SizedBox(
+                height: 24,
+                child: change == null
+                    ? null
+                    : Padding(
+                        padding: const EdgeInsets.fromLTRB(4, 2, 4, 0),
+                        child: Text.rich(TextSpan(children: [
+                          TextSpan(
+                            text: '${change >= 0 ? '▲' : '▼'} ${V2.money(change.abs(), hidden: hidden, decimals: 0)}${changePct == null ? '' : ' (${changePct.abs().toStringAsFixed(1)}%)'}',
+                            style: TextStyle(color: change >= 0 ? V2.green(context) : V2.red(context), fontWeight: FontWeight.w500),
+                          ),
+                          TextSpan(text: scrub != null ? '  since ${DateFormat.MMMd().format(_series.first.date)}' : '  $periodLabel', style: TextStyle(color: V2.subtle(context))),
+                        ])),
+                      ),
+              ),
+              const SizedBox(height: 8),
+              V2LineChart(points: _series, height: 190, onScrub: (p) => setState(() => _scrubbed = p)),
+              const SizedBox(height: 12),
+              V2Chips<String>(options: _periods, selected: _period, onSelected: _selectPeriod),
+              AnimatedSize(
+                duration: V2.medium,
+                curve: V2.ease,
+                alignment: Alignment.topCenter,
+                child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                  if (attention.isNotEmpty) ...[
+                    const V2Section('Needs attention'),
+                    for (final (i, w) in attention.indexed)
+                      Padding(padding: const EdgeInsets.only(bottom: 8), child: V2FadeIn(delay: Duration(milliseconds: 40 * i), child: w)),
+                  ],
+                  if (review.isNotEmpty) ...[
+                    const V2Section('To review'),
+                    V2FadeIn(child: V2Group(children: review)),
+                  ],
+                ]),
+              ),
+              const V2Section('Accounts'),
+              if (accounts.isEmpty)
+                provider.isLoading ? const V2Skeleton(rows: 3) : const V2Message('No accounts yet.')
+              else
+                V2FadeIn(child: _accountGroups(accounts, hidden)),
+              V2Section('Recent', action: 'See all', onAction: widget.onSeeAllTransactions),
+              if (_recent == null)
+                const V2Skeleton(rows: 4)
+              else if (_recent!.isEmpty)
+                const V2Message('No transactions yet.')
+              else
+                V2FadeIn(
+                  delay: const Duration(milliseconds: 60),
+                  child: V2Group(children: [
+                    for (final t in _recent!)
+                      V2TransactionRow(t: t, hidden: hidden, mergeTransfer: true, onTap: () => showTransactionSheet(context, t, onChanged: () => refresh())),
+                  ]),
+                ),
             ],
-            const V2Section('Accounts'),
-            if (accounts.isEmpty)
-              V2Message(provider.isLoading ? 'Loading…' : 'No accounts yet.')
-            else
-              _accountGroups(accounts, hidden),
-            V2Section('Recent', action: 'See all', onAction: widget.onSeeAllTransactions),
-            if (_recent.isEmpty)
-              const V2Message('No transactions yet.')
-            else
-              V2Group(children: [
-                for (final t in _recent)
-                  V2TransactionRow(t: t, hidden: hidden, onTap: () => showTransactionSheet(context, t, onChanged: () => refresh())),
-              ]),
-          ],
+          ),
         ),
-      ),
       ),
     );
   }
@@ -213,21 +275,20 @@ class V2HomeScreenState extends State<V2HomeScreen> with WidgetsBindingObserver 
     for (final a in accounts) {
       groups.putIfAbsent(a.accountType, () => []).add(a);
     }
-    final order = ['depository', 'credit_card', 'investment', 'crypto', 'property', 'vehicle', 'other_asset', 'loan', 'other_liability'];
+    const order = ['depository', 'credit_card', 'investment', 'crypto', 'property', 'vehicle', 'other_asset', 'loan', 'other_liability'];
     int rank(String t) => order.contains(t) ? order.indexOf(t) : 99;
     final keys = groups.keys.toList()..sort((a, b) => rank(a).compareTo(rank(b)));
 
     final rows = <Widget>[];
     for (final type in keys) {
       final list = groups[type]!..sort((a, b) => b.balanceAsDouble.abs().compareTo(a.balanceAsDouble.abs()));
-      final counted = list.where((a) => !a.excludeFromNetWorth);
-      final total = counted.fold<double>(0, (s, a) => s + a.balanceAsDouble);
+      final total = list.where((a) => !a.excludeFromNetWorth).fold<double>(0, (s, a) => s + a.balanceAsDouble);
       final liability = list.first.isLiability;
       final open = _expanded.contains(type);
       final (label, icon, color) = _groupStyle(type, list.first.displayAccountType);
-      rows.add(InkWell(
-        onTap: () => setState(() => open ? _expanded.remove(type) : _expanded.add(type)),
-        child: Padding(
+      rows.add(Column(children: [
+        V2Row(
+          onTap: () => setState(() => open ? _expanded.remove(type) : _expanded.add(type)),
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
           child: Row(children: [
             Container(width: 36, height: 36, decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(10)), child: Icon(icon, color: Colors.white, size: 20)),
@@ -238,71 +299,108 @@ class V2HomeScreenState extends State<V2HomeScreen> with WidgetsBindingObserver 
                 Text('${list.length} account${list.length == 1 ? '' : 's'}', style: TextStyle(fontSize: 12.5, color: V2.subtle(context))),
               ]),
             ),
-            Text(V2.money(liability ? -total.abs() : total, hidden: hidden, decimals: 0),
+            V2AnimatedText(V2.money(liability ? -total.abs() : total, hidden: hidden, decimals: 0),
                 style: TextStyle(fontSize: 15, fontWeight: FontWeight.w500, fontFeatures: V2.tabular, color: liability ? V2.red(context) : null)),
             const SizedBox(width: 4),
-            Icon(open ? Icons.expand_less : Icons.expand_more, size: 20, color: V2.subtle(context)),
+            AnimatedRotation(turns: open ? 0.5 : 0, duration: V2.medium, curve: V2.ease, child: Icon(Icons.expand_more, size: 20, color: V2.subtle(context))),
           ]),
         ),
-      ));
-      if (open) {
-        for (final a in list) {
-          rows.add(InkWell(
-            onTap: () => _openAccount(a),
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(62, 9, 14, 9),
-              child: Row(children: [
-                Expanded(
-                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text(a.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 14.5)),
-                    Text(
-                      [if (a.institutionName != null) a.institutionName!, if (a.excludeFromNetWorth) 'Not in net worth'].join(' · '),
-                      style: TextStyle(fontSize: 12, color: V2.subtle(context)),
+        AnimatedSize(
+          duration: V2.medium,
+          curve: V2.ease,
+          alignment: Alignment.topCenter,
+          child: !open
+              ? const SizedBox(width: double.infinity)
+              : Column(children: [
+                  for (final a in list)
+                    V2Row(
+                      onTap: () => _open(V2AccountScreen(account: a)),
+                      padding: const EdgeInsets.fromLTRB(62, 9, 14, 9),
+                      child: Row(children: [
+                        Expanded(
+                          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                            Text(a.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 14.5)),
+                            Text([if (a.institutionName != null) a.institutionName!, if (a.excludeFromNetWorth) 'Not in net worth'].join(' · '),
+                                style: TextStyle(fontSize: 12, color: V2.subtle(context))),
+                          ]),
+                        ),
+                        Text(V2.money(a.balanceAsDouble, currency: a.currency, hidden: hidden),
+                            style: TextStyle(fontSize: 14.5, fontFeatures: V2.tabular, color: a.excludeFromNetWorth ? V2.subtle(context) : null)),
+                        const SizedBox(width: 2),
+                        Icon(Icons.chevron_right, size: 18, color: V2.subtle(context)),
+                      ]),
                     ),
-                  ]),
-                ),
-                Text(V2.money(a.balanceAsDouble, currency: a.currency, hidden: hidden),
-                    style: TextStyle(fontSize: 14.5, fontFeatures: V2.tabular, color: a.excludeFromNetWorth ? V2.subtle(context) : null)),
-                const SizedBox(width: 2),
-                Icon(Icons.chevron_right, size: 18, color: V2.subtle(context)),
-              ]),
-            ),
-          ));
-        }
-      }
+                ]),
+        ),
+      ]));
     }
     return V2Group(children: rows);
   }
 
   static (String, IconData, Color) _groupStyle(String type, String fallback) => switch (type) {
-        'depository' => ('Cash', Icons.attach_money, const Color(0xFF0A84FF)),
+        'depository' => ('Cash', Icons.attach_money, const Color(0xFF0A6FD6)),
         'credit_card' => ('Credit cards', Icons.credit_card, const Color(0xFF5E5CE6)),
-        'investment' => ('Investments', Icons.trending_up, const Color(0xFF30A46C)),
-        'crypto' => ('Crypto', Icons.currency_bitcoin, const Color(0xFFFF9500)),
-        'loan' => ('Loans', Icons.receipt_long, const Color(0xFFFF375F)),
-        'property' => ('Property', Icons.home_outlined, const Color(0xFFAC8E68)),
-        'vehicle' => ('Vehicles', Icons.directions_car_outlined, const Color(0xFF64D2FF)),
-        _ => (fallback, Icons.account_balance_wallet_outlined, const Color(0xFF8E8E93)),
+        'investment' => ('Investments', Icons.trending_up, const Color(0xFF248A54)),
+        'crypto' => ('Crypto', Icons.currency_bitcoin, const Color(0xFFC25E00)),
+        'loan' => ('Loans', Icons.receipt_long, const Color(0xFFD62246)),
+        'property' => ('Property', Icons.home_outlined, const Color(0xFF8B6F47)),
+        'vehicle' => ('Vehicles', Icons.directions_car_outlined, const Color(0xFF0E7490)),
+        _ => (fallback, Icons.account_balance_wallet_outlined, const Color(0xFF6E6E73)),
       };
 }
 
 class _AttentionTile extends StatelessWidget {
-  const _AttentionTile({required this.title, required this.value, required this.color, required this.detail, this.onTap});
+  const _AttentionTile({required this.icon, required this.title, required this.value, required this.detail, required this.color, this.onTap});
+  final IconData icon;
   final String title;
   final String value;
-  final Color color;
   final String detail;
+  final Color color;
   final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) => V2Card(
         onTap: onTap,
-        padding: const EdgeInsets.all(12),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(title, style: TextStyle(fontSize: 13, color: V2.subtle(context))),
-          const SizedBox(height: 2),
-          Text(value, style: TextStyle(fontSize: 21, fontWeight: FontWeight.w700, color: color, fontFeatures: V2.tabular)),
-          Text(detail, style: TextStyle(fontSize: 12.5, color: V2.subtle(context))),
+        padding: const EdgeInsets.all(14),
+        child: Row(children: [
+          Icon(icon, color: color),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(title, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
+              Text(detail, style: TextStyle(fontSize: 12.5, color: V2.subtle(context))),
+            ]),
+          ),
+          Text(value, style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: color, fontFeatures: V2.tabular)),
+          const SizedBox(width: 2),
+          Icon(Icons.chevron_right, size: 18, color: V2.subtle(context)),
+        ]),
+      );
+}
+
+class _ReviewRow extends StatelessWidget {
+  const _ReviewRow({required this.icon, required this.title, required this.count, this.onTap});
+  final IconData icon;
+  final String title;
+  final int count;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) => V2Row(
+        onTap: onTap,
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        child: Row(children: [
+          Container(
+            width: 36,
+            height: 36,
+            decoration: BoxDecoration(color: V2.separator(context), borderRadius: BorderRadius.circular(10)),
+            child: Icon(icon, size: 20, color: V2.subtle(context)),
+          ),
+          const SizedBox(width: 12),
+          Expanded(child: Text(title, style: const TextStyle(fontSize: 15))),
+          Text('$count', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: V2.subtle(context))),
+          const SizedBox(width: 2),
+          Icon(Icons.chevron_right, size: 18, color: V2.subtle(context)),
         ]),
       );
 }

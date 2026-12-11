@@ -134,6 +134,7 @@ class _AppWrapperState extends State<AppWrapper> with WidgetsBindingObserver {
   bool _hasBackendUrl = false;
   bool _isLocked = false;
   bool _obscured = false;
+  DateTime? _backgroundedAt;
   bool _launchLockChecked = false;
   bool _launchLockPending = true;
   late final AppLinks _appLinks;
@@ -163,14 +164,27 @@ class _AppWrapperState extends State<AppWrapper> with WidgetsBindingObserver {
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.paused) {
-      _markLockedIfEnabled();
+      _backgroundedAt ??= DateTime.now();
     } else if (state == AppLifecycleState.inactive) {
       // Hide balances in the app switcher snapshot.
       if (mounted) setState(() => _obscured = true);
     } else if (state == AppLifecycleState.resumed) {
-      // The lock screen (if any) auto-triggers Face ID itself.
-      if (mounted) setState(() => _obscured = false);
+      _lockIfAwayTooLong();
     }
+  }
+
+  /// Face ID again only after the app spent longer in the background than the
+  /// chosen grace period (Settings › Require Face ID). The cover stays up
+  /// until that's decided, so balances never flash.
+  Future<void> _lockIfAwayTooLong() async {
+    final since = _backgroundedAt;
+    _backgroundedAt = null;
+    if (since != null) {
+      final grace = await PreferencesService.instance.getLockGraceSeconds();
+      if (DateTime.now().difference(since).inSeconds >= grace) await _markLockedIfEnabled();
+    }
+    // The lock screen (if any) auto-triggers Face ID itself.
+    if (mounted) setState(() => _obscured = false);
   }
 
   Future<void> _markLockedIfEnabled() async {

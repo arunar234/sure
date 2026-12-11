@@ -14,5 +14,6 @@ json.extract! provider_connection,
               :accounts,
               :sync,
               :sync_schedule,
+              :missing_data_products,
               :created_at,
               :updated_at

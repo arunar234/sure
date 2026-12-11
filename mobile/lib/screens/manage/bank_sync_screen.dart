@@ -223,6 +223,24 @@ class _BankConnectionScreenState extends State<BankConnectionScreen> {
               child: Text("Plaid's sign-in runs in Safari. Open Accounts there and choose Update on this connection.", style: TextStyle(fontSize: 12.5, color: V2.subtle(context))),
             ),
           ],
+          if (c.missingDataProducts.isNotEmpty && c.providerType == 'PlaidItem') ...[
+            const SizedBox(height: 12),
+            V2Card(
+              padding: const EdgeInsets.all(14),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                const Text('More data available', style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.w600)),
+                const SizedBox(height: 4),
+                Text('${c.institution} can also share ${c.missingDataProducts.map(_productLabel).join(' and ')}. Plaid asks for your OK once, in its sign-in screen.',
+                    style: TextStyle(fontSize: 13, color: V2.subtle(context))),
+                const SizedBox(height: 10),
+                FilledButton.icon(
+                  icon: const Icon(Icons.open_in_new, size: 18),
+                  label: const Text('Share more data'),
+                  onPressed: () => launchUrl(Uri.parse('${ApiConfig.baseUrl}/plaid_items/${c.id}/edit'), mode: LaunchMode.externalApplication),
+                ),
+              ]),
+            ),
+          ],
           const SizedBox(height: 12),
           V2Card(
             onTap: _busy || c.syncing ? null : () => _run((t) => _service.syncNow(accessToken: t, connection: c), 'Syncing ${c.institution}. Balances update in a minute or two.'),
@@ -264,6 +282,13 @@ class _BankConnectionScreenState extends State<BankConnectionScreen> {
       ),
     );
   }
+
+  static String _productLabel(String p) => switch (p) {
+        'liabilities' => 'credit card and loan details (statement balance, due date, minimum payment, APR)',
+        'investments' => 'investment holdings and trades',
+        'transactions' => 'transactions',
+        _ => p,
+      };
 
   Widget _detail(BuildContext context, String label, String value) => Padding(
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),

@@ -33,6 +33,7 @@ class _V2AccountScreenState extends State<V2AccountScreen> {
   late Account _account = widget.account;
   int _rangeDays = 90;
   List<SeriesPoint> _balances = const [];
+  SeriesPoint? _scrubbed;
   _Tab _tab = _Tab.activity;
 
   final List<FeedTransaction> _txns = [];
@@ -189,13 +190,14 @@ class _V2AccountScreenState extends State<V2AccountScreen> {
                 ),
               ]),
               const SizedBox(height: 12),
-              Text(V2.money(balance, currency: a.currency, hidden: hidden),
+              Text(V2.money(_scrubbed?.value ?? balance, currency: a.currency, hidden: hidden),
                   style: const TextStyle(fontSize: 36, fontWeight: FontWeight.w700, letterSpacing: -0.5, fontFeatures: V2.tabular)),
-              Text(_balanceDetail(a, hidden), style: TextStyle(fontSize: 13, color: V2.subtle(context))),
+              V2AnimatedText(_scrubbed != null ? DateFormat.yMMMd().format(_scrubbed!.date) : _balanceDetail(a, hidden),
+                  style: TextStyle(fontSize: 13, color: V2.subtle(context))),
               if (a.excludeFromNetWorth)
                 Padding(padding: const EdgeInsets.only(top: 2), child: Text('Not counted in net worth', style: TextStyle(fontSize: 13, color: V2.amber(context)))),
               const SizedBox(height: 10),
-              V2LineChart(points: _balances, height: 110),
+              V2LineChart(points: _balances, height: 200, onScrub: (p) => setState(() => _scrubbed = p)),
               const SizedBox(height: 10),
               V2Chips<int>(options: _ranges, selected: _rangeDays, onSelected: (d) {
                 setState(() => _rangeDays = d);
@@ -203,7 +205,7 @@ class _V2AccountScreenState extends State<V2AccountScreen> {
               }),
               const SizedBox(height: 16),
               if (_isInvestment)
-                SegmentedButton<_Tab>(
+                SizedBox(width: double.infinity, child: SegmentedButton<_Tab>(
                   segments: const [
                     ButtonSegment(value: _Tab.holdings, label: Text('Holdings')),
                     ButtonSegment(value: _Tab.trades, label: Text('Trades')),
@@ -212,13 +214,22 @@ class _V2AccountScreenState extends State<V2AccountScreen> {
                   selected: {_tab},
                   showSelectedIcon: false,
                   onSelectionChanged: (s) => setState(() => _tab = s.first),
-                ),
+                )),
               if (_error != null) V2Message(_error!, isError: true),
-              ...switch (_tab) {
-                _Tab.activity => _activity(hidden),
-                _Tab.holdings => _holdingsList(hidden),
-                _Tab.trades => _tradesList(hidden),
-              },
+              AnimatedSwitcher(
+                duration: V2.medium,
+                switchInCurve: V2.ease,
+                transitionBuilder: (child, anim) => FadeTransition(opacity: anim, child: child),
+                child: Column(
+                  key: ValueKey(_tab),
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: switch (_tab) {
+                    _Tab.activity => _activity(hidden),
+                    _Tab.holdings => _holdingsList(hidden),
+                    _Tab.trades => _tradesList(hidden),
+                  },
+                ),
+              ),
             ],
           ),
         ),
@@ -229,7 +240,10 @@ class _V2AccountScreenState extends State<V2AccountScreen> {
   String _balanceDetail(Account a, bool hidden) {
     final avail = a.availableBalance;
     if (a.accountType == 'credit_card' && avail != null) return 'Owed · ${V2.money(avail, hidden: hidden)} available';
-    if (_isInvestment && a.cashBalance != null) return 'Current value · ${a.cashBalance} cash';
+    // Plaid's total minus the holdings it lists: money-market/core cash, or
+    // amounts its holdings list doesn't itemize.
+    if (_isInvestment && a.cashBalance != null && a.cashBalance != r'$0.00') return 'Current value · ${hidden ? '••••' : a.cashBalance} cash or other';
+    if (_isInvestment) return 'Current value';
     if (avail != null && a.accountType == 'depository') return 'Current balance · ${V2.money(avail, hidden: hidden)} available';
     return 'Current balance';
   }
@@ -250,7 +264,7 @@ class _V2AccountScreenState extends State<V2AccountScreen> {
       ),
     ];
     if (_txns.isEmpty) {
-      children.add(V2Message(_loadingTxns || _page == 0 ? 'Loading…' : 'No transactions.'));
+      children.add(_loadingTxns || _page == 0 ? const Padding(padding: EdgeInsets.only(top: 12), child: V2Skeleton()) : const V2Message('No transactions.'));
       return children;
     }
     DateTime? day;
@@ -275,11 +289,40 @@ class _V2AccountScreenState extends State<V2AccountScreen> {
 
   List<Widget> _holdingsList(bool hidden) {
     final h = _holdings;
-    if (h == null) return [const V2Message('Loading…')];
+    if (h == null) return [const Padding(padding: EdgeInsets.only(top: 12), child: V2Skeleton())];
     if (h.isEmpty) return [const V2Message('No holdings reported.')];
     final total = h.fold<double>(0, (s, x) => s + x.value);
+    final known = h.where((x) => x.hasCost);
+    final cost = known.fold<double>(0, (s, x) => s + x.cost!);
+    final gain = known.fold<double>(0, (s, x) => s + x.gain!);
+    final unknownCount = h.length - known.length;
     return [
       const SizedBox(height: 12),
+      V2FadeIn(
+        child: V2Card(
+          padding: const EdgeInsets.all(14),
+          child: Row(children: [
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text('Holdings value', style: TextStyle(fontSize: 13, color: V2.subtle(context))),
+                Text(V2.money(total, hidden: hidden), style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700, fontFeatures: V2.tabular)),
+              ]),
+            ),
+            if (known.isNotEmpty)
+              Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
+                Text('Gain vs. avg cost', style: TextStyle(fontSize: 13, color: V2.subtle(context))),
+                Text('${V2.money(gain, hidden: hidden, signed: true)} (${cost == 0 ? 0 : (gain / cost * 100).toStringAsFixed(1)}%)',
+                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600, fontFeatures: V2.tabular, color: gain >= 0 ? V2.green(context) : V2.red(context))),
+              ]),
+          ]),
+        ),
+      ),
+      if (unknownCount > 0)
+        Padding(
+          padding: const EdgeInsets.fromLTRB(4, 6, 4, 0),
+          child: Text('Gain excludes $unknownCount holding${unknownCount == 1 ? '' : 's'} without a cost from Plaid.', style: TextStyle(fontSize: 12, color: V2.subtle(context))),
+        ),
+      const SizedBox(height: 10),
       V2Group(children: [
         for (final x in h)
           Padding(
@@ -302,23 +345,21 @@ class _V2AccountScreenState extends State<V2AccountScreen> {
               ),
               Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
                 Text(V2.money(x.value, hidden: hidden), style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w500, fontFeatures: V2.tabular)),
-                if (x.gain != null)
+                if (x.hasCost)
                   Text('${V2.money(x.gain!, hidden: hidden, signed: true)} (${x.gainPercent!.toStringAsFixed(1)}%)',
-                      style: TextStyle(fontSize: 12, fontFeatures: V2.tabular, color: x.gain! >= 0 ? V2.green(context) : V2.red(context))),
+                      style: TextStyle(fontSize: 12, fontFeatures: V2.tabular, color: x.gain! >= 0 ? V2.green(context) : V2.red(context)))
+                else
+                  Text('cost unknown', style: TextStyle(fontSize: 12, color: V2.subtle(context))),
               ]),
             ]),
           ),
       ]),
-      Padding(
-        padding: const EdgeInsets.only(top: 8, left: 4),
-        child: Text('Gain/loss uses average cost where Plaid reports it.', style: TextStyle(fontSize: 12, color: V2.subtle(context))),
-      ),
     ];
   }
 
   List<Widget> _tradesList(bool hidden) {
     final t = _trades;
-    if (t == null) return [const V2Message('Loading…')];
+    if (t == null) return [const Padding(padding: EdgeInsets.only(top: 12), child: V2Skeleton())];
     if (t.isEmpty) return [const V2Message('No trades yet.')];
     final children = <Widget>[];
     DateTime? day;
