@@ -60,6 +60,17 @@ class BalanceSheetTest < ActiveSupport::TestCase
     assert_equal 1000, BalanceSheet.new(@family).liabilities.total
   end
 
+  test "accounts excluded from net worth do not count towards it but stay listed" do
+    create_account(balance: 10000, accountable: Depository.new)
+    rsu = create_account(balance: 50000, accountable: Investment.new)
+    rsu.update!(exclude_from_net_worth: true)
+
+    sheet = BalanceSheet.new(@family)
+    assert_equal 10000, sheet.net_worth
+    assert_includes sheet.assets.account_groups.flat_map(&:accounts).map(&:id), rsu.id
+    assert_not_includes BalanceSheet::HistoricalAccountScope.new(@family).account_ids, rsu.id
+  end
+
   test "excluded accounts still have their own balance in account groups" do
     create_account(balance: 1000, accountable: Depository.new)
     excluded_asset = create_account(balance: 5000, accountable: Depository.new)

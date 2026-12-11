@@ -60,7 +60,7 @@ class AccountsProvider with ChangeNotifier {
 
   Map<String, double> get assetTotalsByCurrency {
     final totals = <String, double>{};
-    for (var account in _accounts.where((a) => a.isAsset)) {
+    for (var account in _accounts.where((a) => a.isAsset && !a.excludeFromNetWorth)) {
       totals[account.currency] =
           (totals[account.currency] ?? 0.0) + account.balanceAsDouble;
     }
@@ -69,7 +69,7 @@ class AccountsProvider with ChangeNotifier {
 
   Map<String, double> get liabilityTotalsByCurrency {
     final totals = <String, double>{};
-    for (var account in _accounts.where((a) => a.isLiability)) {
+    for (var account in _accounts.where((a) => a.isLiability && !a.excludeFromNetWorth)) {
       totals[account.currency] =
           (totals[account.currency] ?? 0.0) + account.balanceAsDouble;
     }

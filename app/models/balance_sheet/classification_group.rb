@@ -21,10 +21,11 @@ class BalanceSheet::ClassificationGroup
   end
 
   # Accounts that count towards totals: included in the viewer's finances and
-  # not excluded from reports. Account groups use the same rule.
+  # not excluded from reports or net worth. Account groups use the same rule.
   def self.counted_accounts(accounts)
     accounts.select { |a| a.respond_to?(:included_in_finances?) ? a.included_in_finances? : true }
             .reject { |a| a.respond_to?(:exclude_from_reports?) && a.exclude_from_reports? }
+            .reject { |a| a.respond_to?(:exclude_from_net_worth?) && a.exclude_from_net_worth? }
   end
 
   def total

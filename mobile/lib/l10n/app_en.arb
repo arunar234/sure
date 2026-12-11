@@ -1240,5 +1240,7 @@
   "dashboardUpdatedMinutesAgo": "{minutes, plural, =1{Updated 1 min ago} other{Updated {minutes} min ago}}",
   "@dashboardUpdatedMinutesAgo": {"description": "Dashboard freshness line.", "placeholders": {"minutes": {"type": "int"}}},
   "dashboardUpdatedHoursAgo": "{hours, plural, =1{Updated 1 hour ago} other{Updated {hours} hours ago}}",
-  "@dashboardUpdatedHoursAgo": {"description": "Dashboard freshness line.", "placeholders": {"hours": {"type": "int"}}}
+  "@dashboardUpdatedHoursAgo": {"description": "Dashboard freshness line.", "placeholders": {"hours": {"type": "int"}}},
+  "accountNotInNetWorth": "Not in net worth",
+  "@accountNotInNetWorth": {"description": "Label on an account excluded from net worth."}
 }

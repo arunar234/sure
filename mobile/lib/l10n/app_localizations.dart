@@ -2425,6 +2425,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{hours, plural, =1{Updated 1 hour ago} other{Updated {hours} hours ago}}'**
   String dashboardUpdatedHoursAgo(int hours);
+
+  /// Label on an account excluded from net worth.
+  ///
+  /// In en, this message translates to:
+  /// **'Not in net worth'**
+  String get accountNotInNetWorth;
 }
 
 class _AppLocalizationsDelegate

@@ -72,7 +72,7 @@ class DatabaseHelper {
 
       return await openDatabase(
         path,
-        version: 3,
+        version: 4,
         onCreate: _createDB,
         onUpgrade: _upgradeDB,
       );
@@ -133,6 +133,7 @@ class DatabaseHelper {
           currency TEXT NOT NULL,
           classification TEXT,
           account_type TEXT NOT NULL,
+          exclude_from_net_worth INTEGER NOT NULL DEFAULT 0,
           synced_at TEXT NOT NULL
         )
       ''');
@@ -211,6 +212,14 @@ class DatabaseHelper {
       if (!columnNames.contains('tag_names')) {
         await db.execute(
             "ALTER TABLE transactions ADD COLUMN tag_names TEXT DEFAULT '[]'");
+      }
+    }
+    if (oldVersion < 4) {
+      final columns = await db.rawQuery('PRAGMA table_info(accounts)');
+      final columnNames = columns.map((c) => c['name'] as String).toSet();
+      if (!columnNames.contains('exclude_from_net_worth')) {
+        await db.execute(
+            'ALTER TABLE accounts ADD COLUMN exclude_from_net_worth INTEGER NOT NULL DEFAULT 0');
       }
     }
   }

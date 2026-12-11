@@ -87,6 +87,9 @@ class Account < ApplicationRecord
   # Accounts whose data should be included in financial reports, dashboards,
   # and exports. Excludes accounts where the user has opted to suppress them.
   scope :included_in_reports, -> { where(exclude_from_reports: false) }
+  # Still listed and still in investment/income reports, but left out of net
+  # worth totals and history (e.g. unvested RSUs).
+  scope :included_in_net_worth, -> { where(exclude_from_net_worth: false) }
   scope :assets, -> { where(classification: "asset") }
   scope :liabilities, -> { where(classification: "liability") }
   scope :alphabetically, -> { order(:name) }

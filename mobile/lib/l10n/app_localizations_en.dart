@@ -1356,4 +1356,7 @@ class AppLocalizationsEn extends AppLocalizations {
     );
     return '$_temp0';
   }
+
+  @override
+  String get accountNotInNetWorth => 'Not in net worth';
 }

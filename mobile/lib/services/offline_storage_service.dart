@@ -318,6 +318,7 @@ class OfflineStorageService {
       'currency': account.currency,
       'classification': account.classification,
       'account_type': account.accountType,
+      'exclude_from_net_worth': account.excludeFromNetWorth ? 1 : 0,
       'synced_at': DateTime.now().toIso8601String(),
     };
 
@@ -333,6 +334,7 @@ class OfflineStorageService {
               'currency': account.currency,
               'classification': account.classification,
               'account_type': account.accountType,
+              'exclude_from_net_worth': account.excludeFromNetWorth ? 1 : 0,
               'synced_at': DateTime.now().toIso8601String(),
             })
         .toList();

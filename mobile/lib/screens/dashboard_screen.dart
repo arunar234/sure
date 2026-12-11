@@ -614,11 +614,13 @@ class DashboardScreenState extends State<DashboardScreen> with WidgetsBindingObs
     ];
   }
 
-  /// The group's total in its currency, or null when it mixes currencies.
+  /// The group's net-worth total in its currency (accounts excluded from net
+  /// worth left out), or null when it mixes currencies.
   String? _groupSubtotal(List<Account> accounts) {
-    final currencies = accounts.map((a) => a.currency).toSet();
+    final counted = accounts.where((a) => !a.excludeFromNetWorth).toList();
+    final currencies = counted.map((a) => a.currency).toSet();
     if (currencies.length != 1) return null;
-    final total = accounts.fold<double>(0, (sum, a) => sum + a.balanceAsDouble);
+    final total = counted.fold<double>(0, (sum, a) => sum + a.balanceAsDouble);
     return _formatAmount(currencies.first, total);
   }
 

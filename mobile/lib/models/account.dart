@@ -12,6 +12,9 @@ class Account {
   final String accountType;
   final String? subtype;
   final String? status;
+
+  /// Listed, but left out of net worth (e.g. unvested RSUs).
+  final bool excludeFromNetWorth;
   final String? institutionName;
   final String? institutionDomain;
   final DateTime? createdAt;
@@ -29,6 +32,7 @@ class Account {
     required this.accountType,
     this.subtype,
     this.status,
+    this.excludeFromNetWorth = false,
     this.institutionName,
     this.institutionDomain,
     this.createdAt,
@@ -57,6 +61,7 @@ class Account {
       ),
       subtype: JsonParsing.parseString(json['subtype']),
       status: JsonParsing.parseString(json['status']),
+      excludeFromNetWorth: json['exclude_from_net_worth'] == true || json['exclude_from_net_worth'] == 1,
       institutionName: JsonParsing.parseString(json['institution_name']),
       institutionDomain: JsonParsing.parseString(json['institution_domain']),
       createdAt: JsonParsing.parseDateTime(json['created_at']),

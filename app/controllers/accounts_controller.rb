@@ -2,7 +2,7 @@ class AccountsController < ApplicationController
   include StreamExtensions
 
   before_action :set_account, only: %i[show sparkline sync set_default remove_default clear_filter]
-  before_action :set_manageable_account, only: %i[logo_options toggle_active toggle_exclude_from_reports destroy unlink confirm_unlink select_provider]
+  before_action :set_manageable_account, only: %i[logo_options toggle_active toggle_exclude_from_reports toggle_exclude_from_net_worth destroy unlink confirm_unlink select_provider]
   before_action :ensure_linked_account, only: %i[confirm_unlink unlink]
   include Periodable
 
@@ -291,6 +291,11 @@ class AccountsController < ApplicationController
   # financial reports, dashboards, and exports.
   def toggle_exclude_from_reports
     @account.update!(exclude_from_reports: !@account.exclude_from_reports?)
+    redirect_to accounts_path
+  end
+
+  def toggle_exclude_from_net_worth
+    @account.update!(exclude_from_net_worth: !@account.exclude_from_net_worth?)
     redirect_to accounts_path
   end
 

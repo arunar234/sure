@@ -1587,6 +1587,17 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
     assert_not @account.exclude_from_reports?
   end
 
+  test "toggle_exclude_from_net_worth toggles the flag on an account" do
+    assert_not @account.exclude_from_net_worth?
+
+    patch toggle_exclude_from_net_worth_account_url(@account)
+    assert_redirected_to accounts_path
+    assert @account.reload.exclude_from_net_worth?
+
+    patch toggle_exclude_from_net_worth_account_url(@account)
+    assert_not @account.reload.exclude_from_net_worth?
+  end
+
   test "toggle_exclude_from_reports requires write permission" do
     sign_in users(:family_member)
 

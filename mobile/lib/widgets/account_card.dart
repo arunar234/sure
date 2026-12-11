@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../l10n/app_localizations.dart';
 import 'package:provider/provider.dart';
 import '../models/account.dart';
 import '../providers/privacy_provider.dart';
@@ -99,7 +100,9 @@ class AccountCard extends StatelessWidget {
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  account.displayAccountType,
+                  account.excludeFromNetWorth
+                      ? '${account.displayAccountType} · ${AppLocalizations.of(context).accountNotInNetWorth}'
+                      : account.displayAccountType,
                   style: Theme.of(context).textTheme.bodySmall?.copyWith(
                     color: colorScheme.onSurfaceVariant,
                   ),
