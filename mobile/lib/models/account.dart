@@ -23,6 +23,10 @@ class Account {
   final bool syncing;
   final DateTime? lastSyncedAt;
 
+  /// Plaid's last 4 digits and available balance/credit, when linked via Plaid.
+  final String? mask;
+  final double? availableBalance;
+
   bool get isActive => status == null || status == 'active';
   final String? institutionName;
   final String? institutionDomain;
@@ -47,6 +51,8 @@ class Account {
     this.providerName,
     this.syncing = false,
     this.lastSyncedAt,
+    this.mask,
+    this.availableBalance,
     this.institutionName,
     this.institutionDomain,
     this.createdAt,
@@ -81,6 +87,8 @@ class Account {
       providerName: JsonParsing.parseString(json['provider_name']),
       syncing: json['syncing'] == true,
       lastSyncedAt: JsonParsing.parseDateTime(json['last_synced_at']),
+      mask: JsonParsing.parseString(json['mask']),
+      availableBalance: (json['available_balance'] as num?)?.toDouble(),
       institutionName: JsonParsing.parseString(json['institution_name']),
       institutionDomain: JsonParsing.parseString(json['institution_domain']),
       createdAt: JsonParsing.parseDateTime(json['created_at']),

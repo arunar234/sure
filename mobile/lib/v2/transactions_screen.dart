@@ -1,0 +1,246 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
+import 'package:provider/provider.dart';
+
+import '../providers/auth_provider.dart';
+import '../providers/privacy_provider.dart';
+import 'api.dart';
+import 'transaction_sheet.dart';
+import 'ui.dart';
+
+enum TxnFilter { all, uncategorized, thisMonth, lastMonth }
+
+/// Every transaction across accounts: search, quick filters, this month's
+/// spending against last month's, and the list grouped by day.
+class V2TransactionsScreen extends StatefulWidget {
+  const V2TransactionsScreen({super.key});
+
+  @override
+  State<V2TransactionsScreen> createState() => V2TransactionsScreenState();
+}
+
+class V2TransactionsScreenState extends State<V2TransactionsScreen> {
+  TxnFilter _filter = TxnFilter.all;
+  String _search = '';
+  Timer? _debounce;
+  final List<FeedTransaction> _items = [];
+  int _page = 0;
+  int _totalPages = 1;
+  bool _loading = false;
+  String? _error;
+  int? _uncategorizedCount;
+  double? _spentThisMonth;
+  double? _spentLastMonthSoFar;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => reload());
+  }
+
+  @override
+  void dispose() {
+    _debounce?.cancel();
+    super.dispose();
+  }
+
+  /// Shows uncategorized transactions (from Home's "To review").
+  void showUncategorized() {
+    setState(() => _filter = TxnFilter.uncategorized);
+    reload();
+  }
+
+  Future<AuditorApi?> _api() async {
+    final token = await context.read<AuthProvider>().getValidAccessToken();
+    return token == null ? null : AuditorApi(token: token);
+  }
+
+  (DateTime?, DateTime?) get _range {
+    final now = DateTime.now();
+    return switch (_filter) {
+      TxnFilter.thisMonth => (DateTime(now.year, now.month, 1), null),
+      TxnFilter.lastMonth => (DateTime(now.year, now.month - 1, 1), DateTime(now.year, now.month, 0)),
+      _ => (null, null),
+    };
+  }
+
+  Future<void> reload() async {
+    setState(() {
+      _items.clear();
+      _page = 0;
+      _totalPages = 1;
+      _error = null;
+    });
+    await Future.wait([_loadMore(), _loadSummary()]);
+  }
+
+  Future<void> _loadMore() async {
+    if (_loading || _page >= _totalPages) return;
+    _loading = true;
+    try {
+      final api = await _api();
+      if (api == null) return;
+      final (start, end) = _range;
+      final page = await api.transactions(
+        search: _search,
+        uncategorized: _filter == TxnFilter.uncategorized,
+        startDate: start,
+        endDate: end,
+        page: _page + 1,
+        perPage: 50,
+      );
+      if (!mounted) return;
+      setState(() {
+        _items.addAll(page.items);
+        _page++;
+        _totalPages = page.totalPages;
+      });
+    } catch (_) {
+      if (mounted) setState(() => _error = "Couldn't load transactions. Check Tailscale and pull to retry.");
+    } finally {
+      _loading = false;
+    }
+  }
+
+  /// Money out this month vs. last month up to the same day (transfers left out).
+  Future<void> _loadSummary() async {
+    try {
+      final api = await _api();
+      if (api == null) return;
+      final now = DateTime.now();
+      final thisStart = DateTime(now.year, now.month, 1);
+      final lastStart = DateTime(now.year, now.month - 1, 1);
+      final lastSameDay = DateTime(now.year, now.month - 1, now.day.clamp(1, DateTime(now.year, now.month, 0).day));
+      Future<double> spent(DateTime from, DateTime to) async {
+        var total = 0.0;
+        for (var p = 1; p <= 6; p++) {
+          final page = await api.transactions(startDate: from, endDate: to, page: p, perPage: 100);
+          for (final t in page.items) {
+            final transfer = t.kind == 'funds_movement' || (t.kind?.contains('transfer') ?? false) || t.excluded;
+            if (!transfer && t.signedCents < 0) total += -t.amount;
+          }
+          if (p >= page.totalPages) break;
+        }
+        return total;
+      }
+
+      final results = await Future.wait([
+        spent(thisStart, now),
+        spent(lastStart, lastSameDay),
+        api.transactions(uncategorized: true, perPage: 1, startDate: now.subtract(const Duration(days: 90))).then((p) => p.totalCount.toDouble()),
+      ]);
+      if (!mounted) return;
+      setState(() {
+        _spentThisMonth = results[0];
+        _spentLastMonthSoFar = results[1];
+        _uncategorizedCount = results[2].toInt();
+      });
+    } catch (_) {}
+  }
+
+  void _onSearch(String v) {
+    _debounce?.cancel();
+    _debounce = Timer(const Duration(milliseconds: 350), () {
+      _search = v;
+      reload();
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final hidden = context.watch<PrivacyProvider>().hidden;
+    final now = DateTime.now();
+    final delta = (_spentThisMonth != null && _spentLastMonthSoFar != null) ? _spentThisMonth! - _spentLastMonthSoFar! : null;
+
+    final children = <Widget>[
+      const V2LargeTitle('Transactions'),
+      TextField(
+        onChanged: _onSearch,
+        decoration: InputDecoration(
+          hintText: 'Search merchants, names, amounts',
+          prefixIcon: const Icon(Icons.search, size: 20),
+          isDense: true,
+          filled: true,
+          fillColor: V2.card(context),
+          border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide.none),
+        ),
+      ),
+      const SizedBox(height: 10),
+      V2Chips<TxnFilter>(
+        options: [
+          (TxnFilter.all, 'All'),
+          (TxnFilter.uncategorized, 'Uncategorized${_uncategorizedCount == null ? '' : ' $_uncategorizedCount'}'),
+          (TxnFilter.thisMonth, DateFormat.MMMM().format(now)),
+          (TxnFilter.lastMonth, DateFormat.MMMM().format(DateTime(now.year, now.month - 1, 1))),
+        ],
+        selected: _filter,
+        onSelected: (f) {
+          setState(() => _filter = f);
+          reload();
+        },
+      ),
+      const SizedBox(height: 10),
+      if (_spentThisMonth != null)
+        V2Card(
+          padding: const EdgeInsets.all(14),
+          child: Row(children: [
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text('Spent in ${DateFormat.MMMM().format(now)}', style: TextStyle(fontSize: 13, color: V2.subtle(context))),
+                Text(V2.money(_spentThisMonth!, hidden: hidden, decimals: 0), style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w700, fontFeatures: V2.tabular)),
+              ]),
+            ),
+            if (delta != null)
+              Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
+                Text('vs. last month so far', style: TextStyle(fontSize: 13, color: V2.subtle(context))),
+                Text(V2.money(delta, hidden: hidden, signed: true, decimals: 0),
+                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600, fontFeatures: V2.tabular, color: delta <= 0 ? V2.green(context) : V2.red(context))),
+              ]),
+          ]),
+        ),
+      if (_error != null) V2Message(_error!, isError: true),
+    ];
+
+    if (_items.isEmpty && _error == null) {
+      children.add(V2Message(_loading || _page == 0 ? 'Loading…' : 'Nothing here.'));
+    } else {
+      DateTime? day;
+      var group = <Widget>[];
+      void flush() {
+        if (group.isNotEmpty) children.add(V2Group(children: group));
+        group = [];
+      }
+      for (final t in _items) {
+        final d = DateTime(t.date.year, t.date.month, t.date.day);
+        if (day != d) {
+          flush();
+          children.add(V2DayHeader(d));
+          day = d;
+        }
+        group.add(V2TransactionRow(t: t, hidden: hidden, onTap: () => showTransactionSheet(context, t, onChanged: reload)));
+      }
+      flush();
+      if (_page < _totalPages) children.add(const Padding(padding: EdgeInsets.all(16), child: Center(child: CircularProgressIndicator(strokeWidth: 2))));
+    }
+
+    return Scaffold(
+      body: SafeArea(bottom: false, child: NotificationListener<ScrollNotification>(
+        onNotification: (n) {
+          if (n.metrics.pixels > n.metrics.maxScrollExtent - 500) _loadMore();
+          return false;
+        },
+        child: RefreshIndicator(
+          onRefresh: reload,
+          child: ListView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: const EdgeInsets.fromLTRB(V2.pad, 0, V2.pad, 32),
+            children: children,
+          ),
+        ),
+      ),
+      ),
+    );
+  }
+}

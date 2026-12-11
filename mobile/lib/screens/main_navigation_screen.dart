@@ -5,7 +5,10 @@ import '../providers/auth_provider.dart';
 import '../providers/privacy_provider.dart';
 import '../widgets/sure_logo.dart';
 import 'chat_list_screen.dart';
-import 'dashboard_screen.dart';
+import '../v2/home_screen.dart';
+import '../v2/transactions_screen.dart';
+import 'amazon_screen.dart';
+import 'budgets_screen.dart';
 import 'intro_screen.dart';
 import 'more_screen.dart';
 import 'settings_screen.dart';
@@ -24,30 +27,35 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
   /// The AI Assistant tab. Hidden in Auditor (not used); set to true to bring
   /// it back. The intro layout always shows it, as that layout is built around chat.
   static const bool _showAssistant = false;
-  final _dashboardKey = GlobalKey<DashboardScreenState>();
+
+  final _homeKey = GlobalKey<V2HomeScreenState>();
+  final _transactionsKey = GlobalKey<V2TransactionsScreenState>();
+
+  // Main layout tabs, in order. Settings follows the tabs (opened from the gear).
+  static const int _transactionsTab = 1;
+  static const int _amazonTab = 3;
 
   List<Widget> _buildScreens(bool introLayout, VoidCallback? onStartChat) {
-    final screens = <Widget>[];
-
-    if (!introLayout) {
-      screens.add(DashboardScreen(key: _dashboardKey));
-    }
-
     if (introLayout) {
-      screens.add(IntroScreen(onStartChat: onStartChat));
+      return [IntroScreen(onStartChat: onStartChat), const ChatListScreen(), const SettingsScreen()];
     }
-
-    if (introLayout || _showAssistant) {
-      screens.add(const ChatListScreen());
-    }
-
-    if (!introLayout) {
-      screens.add(const MoreScreen());
-    }
-
-    screens.add(const SettingsScreen());
-
-    return screens;
+    return [
+      V2HomeScreen(
+        key: _homeKey,
+        onSeeAllTransactions: () => setState(() => _currentIndex = _transactionsTab),
+        onReviewUncategorized: () {
+          setState(() => _currentIndex = _transactionsTab);
+          _transactionsKey.currentState?.showUncategorized();
+        },
+        onOpenAmazon: () => setState(() => _currentIndex = _amazonTab),
+      ),
+      V2TransactionsScreen(key: _transactionsKey),
+      const BudgetsScreen(),
+      const AmazonScreen(),
+      const MoreScreen(),
+      if (_showAssistant) const ChatListScreen(),
+      const SettingsScreen(),
+    ];
   }
 
   Future<void> _handleDestinationSelected(
@@ -55,7 +63,7 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
     AuthProvider authProvider,
     bool introLayout,
   ) async {
-    const chatIndex = 1;
+    final chatIndex = introLayout ? 1 : 5;
 
     if ((introLayout || _showAssistant) && index == chatIndex && !authProvider.aiEnabled) {
       final enabled = await _showEnableAiPrompt();
@@ -70,60 +78,32 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
       });
 
       if (!introLayout && index == 0) {
-        _dashboardKey.currentState?.reloadPreferences();
+        _homeKey.currentState?.refresh();
       }
     }
   }
 
   Future<void> _handleSelectSettings(AuthProvider authProvider, bool introLayout) async {
-    final settingsIndex = introLayout ? 2 : (_showAssistant ? 3 : 2);
+    final settingsIndex = introLayout ? 2 : (_showAssistant ? 6 : 5);
     await _handleDestinationSelected(settingsIndex, authProvider, introLayout);
   }
 
   List<NavigationDestination> _buildDestinations(bool introLayout, AppLocalizations l) {
-    final destinations = <NavigationDestination>[];
-
-    if (!introLayout) {
-      destinations.add(
-        NavigationDestination(
-          icon: const Icon(Icons.home_outlined),
-          selectedIcon: const Icon(Icons.home),
-          label: l.navHome,
-        ),
-      );
-    }
-
     if (introLayout) {
-      destinations.add(
-        NavigationDestination(
-          icon: const Icon(Icons.auto_awesome_outlined),
-          selectedIcon: const Icon(Icons.auto_awesome),
-          label: l.navIntro,
-        ),
-      );
+      return [
+        NavigationDestination(icon: const Icon(Icons.auto_awesome_outlined), selectedIcon: const Icon(Icons.auto_awesome), label: l.navIntro),
+        NavigationDestination(icon: const Icon(Icons.chat_bubble_outline), selectedIcon: const Icon(Icons.chat_bubble), label: l.navAssistant),
+      ];
     }
-
-    if (introLayout || _showAssistant) {
-      destinations.add(
-        NavigationDestination(
-          icon: const Icon(Icons.chat_bubble_outline),
-          selectedIcon: const Icon(Icons.chat_bubble),
-          label: l.navAssistant,
-        ),
-      );
-    }
-
-    if (!introLayout) {
-      destinations.add(
-        NavigationDestination(
-          icon: const Icon(Icons.more_horiz),
-          selectedIcon: const Icon(Icons.more_horiz),
-          label: l.navMore,
-        ),
-      );
-    }
-
-    return destinations;
+    return [
+      NavigationDestination(icon: const Icon(Icons.home_outlined), selectedIcon: const Icon(Icons.home), label: l.navHome),
+      const NavigationDestination(icon: Icon(Icons.format_list_bulleted), selectedIcon: Icon(Icons.format_list_bulleted), label: 'Transactions'),
+      const NavigationDestination(icon: Icon(Icons.pie_chart_outline), selectedIcon: Icon(Icons.pie_chart), label: 'Budgets'),
+      const NavigationDestination(icon: Icon(Icons.inventory_2_outlined), selectedIcon: Icon(Icons.inventory_2), label: 'Amazon'),
+      NavigationDestination(icon: const Icon(Icons.more_horiz), selectedIcon: const Icon(Icons.more_horiz), label: l.navMore),
+      if (_showAssistant)
+        NavigationDestination(icon: const Icon(Icons.chat_bubble_outline), selectedIcon: const Icon(Icons.chat_bubble), label: l.navAssistant),
+    ];
   }
 
   PreferredSizeWidget _buildTopBar(AuthProvider authProvider, bool introLayout) {
