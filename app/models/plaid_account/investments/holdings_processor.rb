@@ -34,10 +34,15 @@ class PlaidAccount::Investments::HoldingsProcessor
       # Normalize date - handle string, Date, or nil
       holding_date = snapshot_date || parse_date(plaid_holding["institution_price_as_of"]) || Date.current
 
+      # Plaid reports the position's total cost basis; holdings store it per share.
+      total_cost = parse_decimal(plaid_holding["cost_basis"])
+      cost_per_share = (total_cost / quantity_bd if total_cost&.positive? && quantity_bd.positive?)
+
       import_adapter.import_holding(
         security: security,
         quantity: quantity_bd,
         amount: amount_bd,
+        cost_basis: cost_per_share,
         currency: plaid_holding["iso_currency_code"] || account.currency,
         date: holding_date,
         price: price_bd,

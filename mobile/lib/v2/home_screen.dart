@@ -41,7 +41,9 @@ class V2HomeScreenState extends State<V2HomeScreen> with WidgetsBindingObserver 
     ('last_365_days', '1Y'),
     ('all_time', 'All'),
   ];
-  static const _bankSyncEvery = Duration(minutes: 10);
+  // Opening or returning to the app pulls from Plaid and refreshes prices;
+  // this only stops repeated pulls within a minute from piling up.
+  static const _bankSyncEvery = Duration(minutes: 1);
 
   final _scroll = ScrollController();
   String _period = 'last_30_days';

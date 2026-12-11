@@ -27,6 +27,20 @@ class PlaidAccount::Investments::HoldingsProcessorTest < ActiveSupport::TestCase
     assert_equal 40, rows[securities(:msft).id].price, "still at its own (older) price"
   end
 
+  test "stores Plaid's cost basis per share" do
+    @plaid_account.update!(raw_holdings_payload: {
+      securities: [],
+      holdings: [ { "security_id" => "a", "quantity" => 1387.979, "institution_price" => 249.89, "cost_basis" => 191964.99, "iso_currency_code" => "USD", "institution_price_as_of" => Date.current } ]
+    })
+    @security_resolver.stubs(:resolve).returns(OpenStruct.new(security: securities(:aapl), cash_equivalent?: false, brokerage_cash?: false))
+
+    PlaidAccount::Investments::HoldingsProcessor.new(@plaid_account, security_resolver: @security_resolver).process
+
+    holding = Holding.find_by!(account: @plaid_account.current_account, security: securities(:aapl), date: Date.current)
+    assert_in_delta 138.31, holding.cost_basis, 0.01
+    assert_equal "provider", holding.cost_basis_source
+  end
+
   test "stores a holding at Plaid's newer close price when the institution price is behind" do
     @plaid_account.update!(raw_holdings_payload: {
       securities: [ { "security_id" => "123", "close_price" => 95, "close_price_as_of" => Date.current, "iso_currency_code" => "USD" } ],

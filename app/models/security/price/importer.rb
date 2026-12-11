@@ -327,6 +327,11 @@ class Security::Price::Importer
     end
 
     def determine_provisional_status(date:, has_provider_price:, used_locf:, existing_provisional:)
+      # Today's price is the live, intraday one until the day is over: keep it
+      # provisional so every sync fetches it again (and tomorrow's import
+      # replaces it with the close).
+      return true if has_provider_price && date >= Date.current
+
       # Provider returned real price => NOT provisional
       return false if has_provider_price
 

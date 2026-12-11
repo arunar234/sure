@@ -228,6 +228,13 @@ class Holding < ApplicationRecord
 
     new_priority = COST_BASIS_SOURCE_PRIORITY[new_source] || 0
 
+    # A calculated figure of zero (or none) means the trades didn't cover the
+    # position — shares that arrived by transfer or an RSU vest with no
+    # purchase price. A provider's real figure is better than that.
+    if new_source == "provider" && cost_basis_source == "calculated" && !cost_basis.to_d.positive?
+      return true
+    end
+
     # Special case: when user unlocks a manual cost_basis, they're opting into
     # recalculation. Allow only "calculated" source to replace it (from trades).
     # This is the whole point of the unlock action.

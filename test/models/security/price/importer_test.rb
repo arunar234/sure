@@ -422,7 +422,21 @@ class Security::Price::ImporterTest < ActiveSupport::TestCase
     ).import_provider_prices
 
     db_prices = Security::Price.where(security: @security).order(:date)
-    assert db_prices.all? { |p| p.provisional == false }, "All prices from provider should not be provisional"
+    assert_not db_prices.find_by(date: 1.day.ago.to_date).provisional, "past provider prices are final"
+    assert db_prices.find_by(date: Date.current).provisional, "today's price is intraday until the day is over"
+  end
+
+  test "refetches today's price on the next import so it follows the market" do
+    Security::Price.delete_all
+    first = provider_success_response([ OpenStruct.new(security: @security, date: Date.current, price: 155, currency: "USD") ])
+    later = provider_success_response([ OpenStruct.new(security: @security, date: Date.current, price: 157.5, currency: "USD") ])
+    @provider.stubs(:fetch_security_prices).returns(first).then.returns(later)
+
+    2.times do
+      Security::Price::Importer.new(security: @security, security_provider: @provider, start_date: Date.current, end_date: Date.current).import_provider_prices
+    end
+
+    assert_equal 157.5, Security::Price.find_by!(security: @security, date: Date.current).price
   end
 
   test "marks gap-filled weekend prices as provisional" do
@@ -532,7 +546,7 @@ class Security::Price::ImporterTest < ActiveSupport::TestCase
 
       db_price = Security::Price.find_by(security: @security, date: Date.current)
       assert_equal 165, db_price.price, "Price should be updated from provider"
-      assert_not db_price.provisional, "Price should no longer be provisional after provider returns real price"
+      assert db_price.provisional, "Today's price stays provisional (intraday) so the next sync fetches it again"
     end
   end
 
@@ -632,7 +646,7 @@ class Security::Price::ImporterTest < ActiveSupport::TestCase
       # Monday should have real price from provider
       monday_price = Security::Price.find_by(security: @security, date: monday)
       assert_equal 155, monday_price.price
-      assert_not monday_price.provisional, "Monday should not be provisional (real price)"
+      assert monday_price.provisional, "Monday is today: its real price stays provisional until the day is over"
     end
   end
 

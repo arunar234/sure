@@ -363,6 +363,14 @@ class HoldingTest < ActiveSupport::TestCase
 
   # Cost basis source tracking tests
 
+  test "a provider figure replaces a calculated cost basis of zero" do
+    @amzn.update!(cost_basis: 0, cost_basis_source: "calculated", cost_basis_locked: false)
+    assert @amzn.cost_basis_replaceable_by?("provider")
+
+    @amzn.update!(cost_basis: 138.31, cost_basis_source: "calculated")
+    assert_not @amzn.cost_basis_replaceable_by?("provider"), "a real calculated figure still wins"
+  end
+
   test "cost_basis_replaceable_by? returns false when locked" do
     @amzn.update!(cost_basis: 200, cost_basis_source: "manual", cost_basis_locked: true)
 
