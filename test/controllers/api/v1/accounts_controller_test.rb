@@ -120,6 +120,8 @@ class Api::V1::AccountsControllerTest < ActionDispatch::IntegrationTest
     assert_equal account.id, response_body["id"]
     assert_equal account.status, response_body["status"]
     assert_equal false, response_body["exclude_from_net_worth"]
+    assert response_body.key?("mask")
+    assert response_body.key?("available_balance")
     assert_equal account.balance_money.format, response_body["balance"]
     assert_equal money_cents(account.balance_money), response_body["balance_cents"]
     assert_equal account.cash_balance_money.format, response_body["cash_balance"]

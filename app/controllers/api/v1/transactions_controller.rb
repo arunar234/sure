@@ -241,6 +241,10 @@ class Api::V1::TransactionsController < Api::V1::BaseController
       end
 
       # Category filtering
+      if ActiveModel::Type::Boolean.new.cast(params[:uncategorized])
+        query = query.where(category_id: nil)
+      end
+
       if params[:category_id].present?
         query = query.where(category_id: params[:category_id])
       end

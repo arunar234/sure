@@ -17,6 +17,10 @@ json.status account.status
 json.exclude_from_net_worth account.exclude_from_net_worth?
 json.exclude_from_reports account.exclude_from_reports?
 json.linked account.linked?
+# Plaid's details for the account, when linked through Plaid
+provider_account = account.account_providers.find { |ap| ap.provider_type == "PlaidAccount" }&.provider
+json.mask provider_account&.mask
+json.available_balance provider_account&.available_balance&.to_f
 json.provider_name account.provider_name
 json.syncing account.syncing?
 json.last_synced_at account.last_synced_at&.iso8601

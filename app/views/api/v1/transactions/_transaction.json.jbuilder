@@ -74,10 +74,13 @@ if transaction.merchant.present?
   json.merchant do
     json.id transaction.merchant.id
     json.name transaction.merchant.name
+    json.logo_url transaction.merchant.try(:logo_url).presence
   end
 else
   json.merchant nil
 end
+
+json.pending transaction.pending?
 
 # Tags
 json.tags transaction.tags do |tag|

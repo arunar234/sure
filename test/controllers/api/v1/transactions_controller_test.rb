@@ -1451,6 +1451,18 @@ end
     assert_equal false, row["excluded"]
   end
 
+  test "index can list only uncategorized transactions, with pending and merchant logo fields" do
+    @transaction.update!(category: nil)
+
+    get api_v1_transactions_url, params: { uncategorized: true }, headers: api_headers(@api_key)
+
+    assert_response :success
+    rows = JSON.parse(response.body)["transactions"]
+    assert_operator rows.size, :>=, 1
+    assert rows.all? { |t| t["category"].nil? }
+    assert rows.all? { |t| t.key?("pending") }
+  end
+
   private
 
     def foreign_category

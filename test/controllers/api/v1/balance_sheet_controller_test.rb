@@ -20,6 +20,21 @@ class Api::V1::BalanceSheetControllerTest < ActionDispatch::IntegrationTest
     Redis.new.del("api_rate_limit:#{@auth.id}")
   end
 
+  test "includes a net worth series for a requested period" do
+    get "/api/v1/balance_sheet", params: { period: "last_30_days" }, headers: api_headers(@auth)
+
+    assert_response :success
+    series = JSON.parse(response.body)["net_worth_series"]
+    assert_equal "last_30_days", series["period"]
+    assert_operator series["values"].size, :>, 1
+    assert series["values"].all? { |v| v.key?("date") && v["value"].is_a?(Numeric) }
+  end
+
+  test "rejects an unknown period" do
+    get "/api/v1/balance_sheet", params: { period: "forever" }, headers: api_headers(@auth)
+    assert_response :unprocessable_entity
+  end
+
   test "should require authentication" do
     get "/api/v1/balance_sheet"
     assert_response :unauthorized
