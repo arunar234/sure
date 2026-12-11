@@ -22,6 +22,15 @@ class Security::Price::Importer
       return 0
     end
 
+    # Only recent (intraday/provisional) prices to refresh: one attempt per
+    # security per INTRADAY_REFRESH_AFTER across all syncs, successful or not,
+    # so accounts sharing a security don't each retry a rate-limited request.
+    if !clear_cache && only_recent_prices_needed? &&
+        !Rails.cache.write("price_fetch_attempt:#{security.id}", true, expires_in: INTRADAY_REFRESH_AFTER, unless_exist: true)
+      Rails.logger.info("#{security.ticker}: recent prices were requested moments ago, skipping")
+      return 0
+    end
+
     if provider_prices.empty?
       Rails.logger.warn("Could not fetch prices for #{security.ticker} between #{start_date} and #{end_date} because provider returned no prices")
       return 0
@@ -242,6 +251,10 @@ class Security::Price::Importer
     # enough: several accounts (and the sync's own steps) ask for the same
     # security within moments, and the provider rate-limits repeat requests.
     INTRADAY_REFRESH_AFTER = 5.minutes
+
+    def only_recent_prices_needed?
+      effective_start_date >= Date.current - PROVISIONAL_LOOKBACK_DAYS.days
+    end
 
     def recently_fetched_intraday_ids
       Security::Price.where(security_id: security.id, date: Date.current, provisional: true)

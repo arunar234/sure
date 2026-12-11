@@ -441,6 +441,20 @@ class Security::Price::ImporterTest < ActiveSupport::TestCase
     assert_equal 157.5, Security::Price.find_by!(security: @security, date: Date.current).price
   end
 
+  test "one attempt per security every few minutes even when the provider fails" do
+    Security::Price.delete_all
+    Security::Price.create!(security: @security, date: Date.current, price: 155, currency: "USD", provisional: true, updated_at: 10.minutes.ago)
+    @provider.expects(:fetch_security_prices).once.returns(provider_error_response(Provider::Error.new("rate limited")))
+    original = Rails.cache
+    Rails.cache = ActiveSupport::Cache::MemoryStore.new
+
+    2.times do
+      Security::Price::Importer.new(security: @security, security_provider: @provider, start_date: Date.current, end_date: Date.current).import_provider_prices
+    end
+  ensure
+    Rails.cache = original
+  end
+
   test "doesn't ask the provider again for an intraday price fetched minutes ago" do
     Security::Price.delete_all
     Security::Price.create!(security: @security, date: Date.current, price: 155, currency: "USD", provisional: true)
