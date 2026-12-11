@@ -50,6 +50,9 @@ class PlaidAccount::Investments::FreshestPrices
 
     def close_price(holding)
       security = securities_by_id[holding["security_id"]]
+      # A security Plaid can't price itself (e.g. Fidelity's "AMAZON.RSU") may
+      # name a proxy that it does price (AMZN); use the proxy's close then.
+      security = proxy_for(security) if security && security["close_price"].nil?
       return nil unless security && same_currency?(security["iso_currency_code"], holding)
 
       amount = decimal(security["close_price"])
@@ -61,13 +64,24 @@ class PlaidAccount::Investments::FreshestPrices
 
     def market_price(holding, resolved)
       resolved ||= security_resolver.resolve(plaid_security_id: holding["security_id"])
+      return nil if resolved.brokerage_cash?
+
       security = resolved.security
-      return nil if security.nil? || resolved.brokerage_cash?
+      if security.nil? || security.offline?
+        proxy = proxy_for(securities_by_id[holding["security_id"]])
+        security = proxy && security_resolver.resolve(plaid_security_id: proxy["security_id"]).security
+      end
+      return nil if security.nil? || security.offline?
 
       price = security.prices.where(date: ..today).order(date: :desc).first
       return nil unless price&.price&.positive? && same_currency?(price.currency, holding)
 
       Price.new(amount: price.price.to_d, date: price.date, source: "market")
+    end
+
+    def proxy_for(security)
+      proxy_id = security&.dig("proxy_security_id")
+      proxy_id.present? ? securities_by_id[proxy_id] : nil
     end
 
     def same_currency?(currency, holding)

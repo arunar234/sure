@@ -37,6 +37,21 @@ class PlaidAccount::Investments::FreshestPricesTest < ActiveSupport::TestCase
     assert_equal "market", price.source
   end
 
+  test "a security Plaid can't price follows its proxy's close price" do
+    @plaid_account.update!(raw_holdings_payload: {
+      holdings: [ { security_id: "rsu", quantity: 901, institution_price: 259.43, institution_price_as_of: "2026-12-09", iso_currency_code: "USD" } ],
+      securities: [
+        { security_id: "rsu", ticker_symbol: "AMAZON.RSU", type: "equity", close_price: nil, proxy_security_id: "amzn" },
+        { security_id: "amzn", ticker_symbol: "AMZN", type: "equity", close_price: 249.89, close_price_as_of: "2026-12-10", iso_currency_code: "USD" }
+      ]
+    })
+    rsu = @plaid_account.raw_holdings_payload["holdings"].first
+
+    price = prices.for(rsu)
+    assert_equal 249.89, price.amount
+    assert_equal Date.new(2026, 12, 10), price.date
+  end
+
   test "ignores prices dated after today" do
     payload(institution_as_of: "2026-12-09", close_price: 190, close_as_of: "2026-12-12")
 
