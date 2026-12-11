@@ -431,12 +431,22 @@ class Security::Price::ImporterTest < ActiveSupport::TestCase
     first = provider_success_response([ OpenStruct.new(security: @security, date: Date.current, price: 155, currency: "USD") ])
     later = provider_success_response([ OpenStruct.new(security: @security, date: Date.current, price: 157.5, currency: "USD") ])
     @provider.stubs(:fetch_security_prices).returns(first).then.returns(later)
+    import = -> { Security::Price::Importer.new(security: @security, security_provider: @provider, start_date: Date.current, end_date: Date.current).import_provider_prices }
 
-    2.times do
-      Security::Price::Importer.new(security: @security, security_provider: @provider, start_date: Date.current, end_date: Date.current).import_provider_prices
+    import.call
+    travel 6.minutes do
+      import.call
     end
 
     assert_equal 157.5, Security::Price.find_by!(security: @security, date: Date.current).price
+  end
+
+  test "doesn't ask the provider again for an intraday price fetched minutes ago" do
+    Security::Price.delete_all
+    Security::Price.create!(security: @security, date: Date.current, price: 155, currency: "USD", provisional: true)
+    @provider.expects(:fetch_security_prices).never
+
+    Security::Price::Importer.new(security: @security, security_provider: @provider, start_date: Date.current, end_date: Date.current).import_provider_prices
   end
 
   test "marks gap-filled weekend prices as provisional" do
@@ -518,13 +528,14 @@ class Security::Price::ImporterTest < ActiveSupport::TestCase
     test_date += 1.day while test_date.saturday? || test_date.sunday?
 
     travel_to test_date do
-      # Pre-populate with provisional price for today
+      # Pre-populate with provisional price for today, fetched a while ago
       Security::Price.create!(
         security: @security,
         date: Date.current,
         price: 100,
         currency: "USD",
-        provisional: true
+        provisional: true,
+        updated_at: 10.minutes.ago
       )
 
       # Provider now returns today's actual price

@@ -238,9 +238,21 @@ class Security::Price::Importer
       persisted_count == expected_count
     end
 
+    # Today's intraday price fetched within INTRADAY_REFRESH_AFTER is fresh
+    # enough: several accounts (and the sync's own steps) ask for the same
+    # security within moments, and the provider rate-limits repeat requests.
+    INTRADAY_REFRESH_AFTER = 5.minutes
+
+    def recently_fetched_intraday_ids
+      Security::Price.where(security_id: security.id, date: Date.current, provisional: true)
+                     .where(updated_at: INTRADAY_REFRESH_AFTER.ago..)
+                     .select(:id)
+    end
+
     def has_refetchable_provisional_prices?
       Security::Price.where(security_id: security.id, date: start_date..end_date)
                      .refetchable_provisional(lookback_days: PROVISIONAL_LOOKBACK_DAYS)
+                     .where.not(id: recently_fetched_intraday_ids)
                      .exists?
     end
 
@@ -273,6 +285,7 @@ class Security::Price::Importer
 
       refetchable_dates = Security::Price.where(security_id: security.id, date: clamped_start_date..end_date)
                                          .refetchable_provisional(lookback_days: PROVISIONAL_LOOKBACK_DAYS)
+                     .where.not(id: recently_fetched_intraday_ids)
                                          .pluck(:date)
                                          .to_set
 
