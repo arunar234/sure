@@ -102,6 +102,13 @@ class PlaidAccount::Investments::BalanceCalculatorTest < ActiveSupport::TestCase
     assert_equal 10_500, calc.balance
   end
 
+  test "without an available balance a negative residue still isn't cash" do
+    calc = calculator(current: 225_150.89, available: nil, holdings: [ [ "amzn", 935.4, 249.89 ] ])
+
+    assert_equal 0, calc.cash_balance
+    assert_in_delta 935.4 * 249.89, calc.balance, 0.01
+  end
+
   test "a margin account with a negative available balance keeps Plaid's total" do
     calc = calculator(current: 9_000, available: -1_000, holdings: [ [ "voo", 10, 1000 ] ])
 

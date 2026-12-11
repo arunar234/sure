@@ -59,7 +59,12 @@ class PlaidAccount::Investments::BalanceCalculator
 
       residue = reported - institution_holdings_value
       available = plaid_account.available_balance
-      return residue if available.nil? || available.negative? || plaid_account.current_balance.nil? || true_holdings.empty?
+      return residue if plaid_account.current_balance.nil? || true_holdings.empty?
+      # Margin: Plaid reports the debit as a negative available balance.
+      return residue if available&.negative?
+      # Without an available balance there's nothing to check a positive residue
+      # against, but cash is never negative outside margin.
+      return [ residue, 0.to_d ].max if available.nil?
 
       residue.clamp(0.to_d, available.to_d)
     end
