@@ -33,6 +33,10 @@ class PlaidAccount::Processor
       @security_resolver ||= PlaidAccount::Investments::SecurityResolver.new(plaid_account)
     end
 
+    def freshest_prices
+      @freshest_prices ||= PlaidAccount::Investments::FreshestPrices.new(plaid_account, security_resolver: security_resolver)
+    end
+
     def process_account!
       PlaidAccount.transaction do
         # Find existing account through account_provider or legacy plaid_account_id
@@ -147,7 +151,7 @@ class PlaidAccount::Processor
 
     def process_investments
       PlaidAccount::Investments::TransactionsProcessor.new(plaid_account, security_resolver: security_resolver).process
-      PlaidAccount::Investments::HoldingsProcessor.new(plaid_account, security_resolver: security_resolver).process
+      PlaidAccount::Investments::HoldingsProcessor.new(plaid_account, security_resolver: security_resolver, freshest_prices: freshest_prices).process
     rescue => e
       report_exception(e)
     end
@@ -183,8 +187,9 @@ class PlaidAccount::Processor
       return Date.current unless plaid_account.plaid_type == "investment"
 
       # A holding dated ahead of today is discounted on its own, so one bad
-      # feed does not pull the anchor off the date the rest agree on.
-      dated = holdings.filter_map { |holding| parse_date(holding["institution_price_as_of"]) }
+      # feed does not pull the anchor off the date the rest agree on. Dated by
+      # the newest price used for each holding, as the balance is.
+      dated = holdings.filter_map { |holding| freshest_prices.for(holding)&.date || parse_date(holding["institution_price_as_of"]) }
       dated.reject { |date| date > Date.current }.max || Date.current
     end
 
@@ -203,7 +208,7 @@ class PlaidAccount::Processor
 
     def balance_calculator
       if plaid_account.plaid_type == "investment"
-        @balance_calculator ||= PlaidAccount::Investments::BalanceCalculator.new(plaid_account, security_resolver: security_resolver)
+        @balance_calculator ||= PlaidAccount::Investments::BalanceCalculator.new(plaid_account, security_resolver: security_resolver, freshest_prices: freshest_prices)
       else
         balance = plaid_account.current_balance || plaid_account.available_balance || 0
 

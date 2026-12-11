@@ -4,9 +4,10 @@ class PlaidAccount::Investments::BalanceCalculator
   NegativeCashBalanceError = Class.new(StandardError)
   NegativeTotalValueError = Class.new(StandardError)
 
-  def initialize(plaid_account, security_resolver:)
+  def initialize(plaid_account, security_resolver:, freshest_prices: nil)
     @plaid_account = plaid_account
     @security_resolver = security_resolver
+    @freshest_prices = freshest_prices || PlaidAccount::Investments::FreshestPrices.new(plaid_account, security_resolver: security_resolver)
   end
 
   def balance
@@ -41,7 +42,7 @@ class PlaidAccount::Investments::BalanceCalculator
   end
 
   private
-    attr_reader :plaid_account, :security_resolver
+    attr_reader :plaid_account, :security_resolver, :freshest_prices
 
     def holdings
       plaid_account.raw_holdings_payload&.dig("holdings") || []
@@ -51,21 +52,29 @@ class PlaidAccount::Investments::BalanceCalculator
       total_investment_account_value - true_holdings_value
     end
 
-    # This is our source of truth.  We assume Plaid's `current_balance` reporting is 100% accurate
-    # Plaid guarantees `current_balance` AND/OR `available_balance` is always present, and based on the docs,
-    # `current_balance` should represent "total account value".
+    # Plaid's `current_balance` is the "total account value" (Plaid guarantees `current_balance`
+    # AND/OR `available_balance`), but it is priced like the holdings, which can trail the market.
+    # Holdings with a newer price (see FreshestPrices) move the total by the difference.
     def total_investment_account_value
-      plaid_account.current_balance || plaid_account.available_balance
+      reported = plaid_account.current_balance || plaid_account.available_balance
+      return reported if reported.nil?
+
+      reported + true_holdings.sum { |h, resolved| freshest_prices.value_change(h, resolved: resolved) }
     end
 
-    # Plaid holdings summed up, LESS "brokerage cash" holdings (that we've manually identified)
+    # Plaid holdings at their newest price, LESS "brokerage cash" holdings (that we've manually identified)
     def true_holdings_value
-      # True holdings are holdings *less* Plaid's "pseudo-securities" (e.g. `CUR:USD` brokerage cash "holding")
-      true_holdings = holdings.reject do |h|
-        security = security_resolver.resolve(plaid_security_id: h["security_id"])
-        security.brokerage_cash?
+      true_holdings.sum do |h, resolved|
+        price = freshest_prices.for(h, resolved: resolved)&.amount || h["institution_price"]
+        h["quantity"].to_d * price.to_d
       end
+    end
 
-      true_holdings.sum { |h| h["quantity"] * h["institution_price"] }
+    # True holdings are holdings *less* Plaid's "pseudo-securities" (e.g. `CUR:USD` brokerage cash "holding"),
+    # as [holding, resolver result] pairs so each security is resolved once.
+    def true_holdings
+      @true_holdings ||= holdings
+        .map { |h| [ h, security_resolver.resolve(plaid_security_id: h["security_id"]) ] }
+        .reject { |_, resolved| resolved.brokerage_cash? }
     end
 end

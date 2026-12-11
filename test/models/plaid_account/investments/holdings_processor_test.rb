@@ -4,6 +4,23 @@ class PlaidAccount::Investments::HoldingsProcessorTest < ActiveSupport::TestCase
   setup do
     @plaid_account = plaid_accounts(:one)
     @security_resolver = PlaidAccount::Investments::SecurityResolver.new(@plaid_account)
+    # These tests cover Plaid's own figures; newer market prices are covered
+    # in FreshestPricesTest.
+    Security::Price.delete_all
+  end
+
+  test "stores a holding at Plaid's newer close price when the institution price is behind" do
+    @plaid_account.update!(raw_holdings_payload: {
+      securities: [ { "security_id" => "123", "close_price" => 95, "close_price_as_of" => Date.current, "iso_currency_code" => "USD" } ],
+      holdings: [ { "security_id" => "123", "quantity" => 10, "institution_price" => 100, "iso_currency_code" => "USD", "institution_price_as_of" => 2.days.ago.to_date } ]
+    })
+    @security_resolver.stubs(:resolve).returns(OpenStruct.new(security: securities(:aapl), cash_equivalent?: false, brokerage_cash?: false))
+
+    PlaidAccount::Investments::HoldingsProcessor.new(@plaid_account, security_resolver: @security_resolver).process
+
+    holding = Holding.find_by!(account: @plaid_account.current_account, security: securities(:aapl), date: Date.current)
+    assert_equal 95, holding.price
+    assert_equal 950, holding.amount
   end
 
   test "creates holding records from Plaid holdings snapshot" do

@@ -1,7 +1,8 @@
 class PlaidAccount::Investments::HoldingsProcessor
-  def initialize(plaid_account, security_resolver:)
+  def initialize(plaid_account, security_resolver:, freshest_prices: nil)
     @plaid_account = plaid_account
     @security_resolver = security_resolver
+    @freshest_prices = freshest_prices || PlaidAccount::Investments::FreshestPrices.new(plaid_account, security_resolver: security_resolver)
   end
 
   def process
@@ -14,7 +15,9 @@ class PlaidAccount::Investments::HoldingsProcessor
 
       # Parse quantity and price into BigDecimal for proper arithmetic
       quantity_bd = parse_decimal(plaid_holding["quantity"])
-      price_bd = parse_decimal(plaid_holding["institution_price"])
+      # Newest of Plaid's institution price, Plaid's close price and the market price
+      freshest = freshest_prices.for(plaid_holding, resolved: resolved_security_result)
+      price_bd = freshest&.amount || parse_decimal(plaid_holding["institution_price"])
 
       # Skip if essential values are missing
       next if quantity_bd.nil? || price_bd.nil?
@@ -23,7 +26,7 @@ class PlaidAccount::Investments::HoldingsProcessor
       amount_bd = quantity_bd * price_bd
 
       # Normalize date - handle string, Date, or nil
-      holding_date = parse_date(plaid_holding["institution_price_as_of"]) || Date.current
+      holding_date = freshest&.date || parse_date(plaid_holding["institution_price_as_of"]) || Date.current
 
       import_adapter.import_holding(
         security: security,
@@ -40,7 +43,7 @@ class PlaidAccount::Investments::HoldingsProcessor
   end
 
   private
-    attr_reader :plaid_account, :security_resolver
+    attr_reader :plaid_account, :security_resolver, :freshest_prices
 
     def import_adapter
       @import_adapter ||= Account::ProviderImportAdapter.new(account)
