@@ -37,20 +37,22 @@ class Holding::PortfolioCache
     price = price_with_priority.price
     return nil unless price
 
-    price_money = Money.new(price.price, price.currency)
+    in_account_currency(security_id, price.price, price.currency, price.date, date)
+  end
 
-    begin
-      converted_amount = price_money.exchange_to(account.currency, date: date).amount
-    rescue Money::ConversionError
-      converted_amount = price.price
-    end
+  # The newest price a provider (e.g. Plaid) reported for the security on or
+  # before `date`, from the holdings it imported. Holdings this app calculated
+  # itself are skipped: they only copy an earlier price, and would otherwise
+  # keep a stale price alive after the provider reports a newer one.
+  def latest_provider_holding_price(security_id, date)
+    holding = (holdings_by_security_id[security_id] || [])
+      .select { |h| h.account_provider_id.present? && h.date <= date && h.price.to_d.positive? }
+      .max_by(&:date)
+    return nil unless holding
 
-    Security::Price.new(
-      security_id: security_id,
-      date: price.date,
-      price: converted_amount,
-      currency: account.currency
-    )
+    # A split since the provider priced it divides the per-share price.
+    price = holding.price.to_d / split_factor_between(security_id, holding.date, date)
+    in_account_currency(security_id, price, holding.currency, holding.date, date)
   end
 
   def get_securities
@@ -136,6 +138,16 @@ class Holding::PortfolioCache
 
     def holdings
       @holdings ||= account.holdings.chronological.to_a
+    end
+
+    def in_account_currency(security_id, amount, currency, price_date, conversion_date)
+      converted_amount = begin
+        Money.new(amount, currency).exchange_to(account.currency, date: conversion_date).amount
+      rescue Money::ConversionError
+        amount
+      end
+
+      Security::Price.new(security_id: security_id, date: price_date, price: converted_amount, currency: account.currency)
     end
 
     def holdings_by_security_id

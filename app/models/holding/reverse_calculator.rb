@@ -110,7 +110,9 @@ class Holding::ReverseCalculator
       portfolio.map do |security_id, qty|
         next if @security_ids && !@security_ids.include?(security_id)
 
-        price = portfolio_cache.get_price(security_id, date, source: price_source)
+        # Today is priced from the provider's newest reported holding when there is one.
+        price = (portfolio_cache.latest_provider_holding_price(security_id, date) if price_source == "holding") ||
+          portfolio_cache.get_price(security_id, date, source: price_source)
 
         if price.nil?
           next

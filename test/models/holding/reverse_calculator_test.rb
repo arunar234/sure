@@ -160,6 +160,22 @@ class Holding::ReverseCalculatorTest < ActiveSupport::TestCase
     end
   end
 
+  test "current day uses the provider's newest holding price over an earlier calculated one" do
+    @account.update!(balance: 10000, cash_balance: 5000)
+    wmt = Security.create!(ticker: "WMT", name: "Walmart Inc.")
+    provider = AccountProvider.create!(account: @account, provider: plaid_accounts(:one))
+
+    # Plaid reported yesterday's close; today's row was calculated earlier from an older price.
+    @account.holdings.create!(date: 1.day.ago.to_date, price: 95, qty: 50, amount: 4750, currency: "USD", security: wmt, account_provider: provider)
+    @account.holdings.create!(date: Date.current, price: 100, qty: 50, amount: 5000, currency: "USD", security: wmt)
+
+    snapshot = OpenStruct.new(to_h: { wmt.id => 50 })
+    today = Holding::ReverseCalculator.new(@account, portfolio_snapshot: snapshot).calculate.find { |h| h.date == Date.current }
+
+    assert_equal 95, today.price
+    assert_equal 4750, today.amount
+  end
+
   # cost_basis_for
 
   test "cost_basis_for returns nil when there are no buy trades" do
