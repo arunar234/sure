@@ -15,6 +15,7 @@ import '../services/biometric_service.dart';
 import '../services/preferences_service.dart';
 import '../services/user_service.dart';
 import 'log_viewer_screen.dart';
+import 'manage/bank_sync_screen.dart';
 import 'manage/manage_accounts_screen.dart';
 import '../models/custom_proxy_header.dart';
 import '../services/api_config.dart';
@@ -610,6 +611,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
             subtitle: Text(l.manageAccountsSubtitle),
             trailing: const Icon(Icons.chevron_right),
             onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ManageAccountsScreen())),
+          ),
+          ListTile(
+            leading: const Icon(Icons.sync_alt),
+            title: const Text('Bank sync'),
+            subtitle: const Text('Connections, status, how often they sync'),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const BankSyncScreen())),
           ),
           const Divider(),
 

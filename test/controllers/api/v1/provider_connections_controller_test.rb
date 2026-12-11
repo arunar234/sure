@@ -227,6 +227,55 @@ class Api::V1::ProviderConnectionsControllerTest < ActionDispatch::IntegrationTe
     refute_includes response.body, "secret provider failure"
   end
 
+  test "lists each connection's sync schedule and the choices" do
+    plaid_item = plaid_items(:one)
+    SyncSchedule.assign(plaid_item, 15)
+
+    get api_v1_provider_connections_url, headers: api_headers(@api_key)
+
+    plaid = response.parsed_body["data"].find { |c| c["id"] == plaid_item.id && c["provider_type"] == "PlaidItem" }
+    assert_equal 15, plaid.dig("sync_schedule", "interval_minutes")
+    assert_includes plaid.dig("sync_schedule", "options"), 60
+  end
+
+  test "sets and clears a connection's sync schedule" do
+    plaid_item = plaid_items(:one)
+
+    patch schedule_api_v1_provider_connection_url(plaid_item, provider_type: "PlaidItem"), params: { interval_minutes: 30 }, headers: api_headers(@read_write_key), as: :json
+    assert_response :success
+    assert_equal 30, plaid_item.reload.sync_schedule.interval_minutes
+    assert_equal 30, response.parsed_body.dig("sync_schedule", "interval_minutes")
+
+    patch schedule_api_v1_provider_connection_url(plaid_item, provider_type: "PlaidItem"), params: { interval_minutes: nil }, headers: api_headers(@read_write_key), as: :json
+    assert_response :success
+    assert_nil plaid_item.reload.sync_schedule
+  end
+
+  test "rejects an interval that isn't offered" do
+    patch schedule_api_v1_provider_connection_url(plaid_items(:one), provider_type: "PlaidItem"), params: { interval_minutes: 7 }, headers: api_headers(@read_write_key), as: :json
+    assert_response :unprocessable_entity
+  end
+
+  test "sync starts a sync for the connection" do
+    PlaidItem.any_instance.expects(:sync_later_with_provider_refresh).once
+
+    post sync_api_v1_provider_connection_url(plaid_items(:one), provider_type: "PlaidItem"), headers: api_headers(@read_write_key)
+
+    assert_response :accepted
+    assert_equal plaid_items(:one).id, response.parsed_body["id"]
+  end
+
+  test "sync and schedule need write scope and the family's own connection" do
+    post sync_api_v1_provider_connection_url(plaid_items(:one), provider_type: "PlaidItem"), headers: api_headers(@api_key)
+    assert_response :forbidden
+
+    post sync_api_v1_provider_connection_url(SecureRandom.uuid, provider_type: "PlaidItem"), headers: api_headers(@read_write_key)
+    assert_response :not_found
+
+    post sync_api_v1_provider_connection_url(plaid_items(:one), provider_type: "NoSuchItem"), headers: api_headers(@read_write_key)
+    assert_response :not_found
+  end
+
   private
 
     def api_headers(api_key)

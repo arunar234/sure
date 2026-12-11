@@ -13,5 +13,6 @@ json.extract! provider_connection,
               :institution,
               :accounts,
               :sync,
+              :sync_schedule,
               :created_at,
               :updated_at

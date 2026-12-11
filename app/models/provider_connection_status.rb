@@ -105,6 +105,7 @@ class ProviderConnectionStatus
       institution: institution_payload,
       accounts: accounts_payload,
       sync: sync_payload,
+      sync_schedule: sync_schedule_payload,
       created_at: item.created_at,
       updated_at: item.updated_at
     }
@@ -191,6 +192,19 @@ class ProviderConnectionStatus
 
       association = provider_account.association(:account_provider)
       association.loaded? ? association.target.present? : provider_account.account_provider.present?
+    end
+
+    # The connection's own sync cadence (nil when it only takes part in the
+    # daily family sync), and the cadences it can be given.
+    def sync_schedule_payload
+      return nil unless SyncSchedule.schedulable_associations.key?(provider[:type])
+
+      schedule = item.respond_to?(:sync_schedule) ? item.sync_schedule : nil
+      {
+        interval_minutes: schedule&.interval_minutes,
+        next_run_at: schedule&.next_run_at,
+        options: SyncSchedule::INTERVALS
+      }
     end
 
     def sync_payload
