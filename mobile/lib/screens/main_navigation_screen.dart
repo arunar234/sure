@@ -20,6 +20,10 @@ class MainNavigationScreen extends StatefulWidget {
 
 class _MainNavigationScreenState extends State<MainNavigationScreen> {
   int _currentIndex = 0;
+
+  /// The AI Assistant tab. Hidden in Auditor (not used); set to true to bring
+  /// it back. The intro layout always shows it, as that layout is built around chat.
+  static const bool _showAssistant = false;
   final _dashboardKey = GlobalKey<DashboardScreenState>();
 
   List<Widget> _buildScreens(bool introLayout, VoidCallback? onStartChat) {
@@ -33,7 +37,9 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
       screens.add(IntroScreen(onStartChat: onStartChat));
     }
 
-    screens.add(const ChatListScreen());
+    if (introLayout || _showAssistant) {
+      screens.add(const ChatListScreen());
+    }
 
     if (!introLayout) {
       screens.add(const MoreScreen());
@@ -51,7 +57,7 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
   ) async {
     const chatIndex = 1;
 
-    if (index == chatIndex && !authProvider.aiEnabled) {
+    if ((introLayout || _showAssistant) && index == chatIndex && !authProvider.aiEnabled) {
       final enabled = await _showEnableAiPrompt();
       if (!enabled) {
         return;
@@ -70,7 +76,7 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
   }
 
   Future<void> _handleSelectSettings(AuthProvider authProvider, bool introLayout) async {
-    final settingsIndex = introLayout ? 2 : 3;
+    final settingsIndex = introLayout ? 2 : (_showAssistant ? 3 : 2);
     await _handleDestinationSelected(settingsIndex, authProvider, introLayout);
   }
 
@@ -97,13 +103,15 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
       );
     }
 
-    destinations.add(
-      NavigationDestination(
-        icon: const Icon(Icons.chat_bubble_outline),
-        selectedIcon: const Icon(Icons.chat_bubble),
-        label: l.navAssistant,
-      ),
-    );
+    if (introLayout || _showAssistant) {
+      destinations.add(
+        NavigationDestination(
+          icon: const Icon(Icons.chat_bubble_outline),
+          selectedIcon: const Icon(Icons.chat_bubble),
+          label: l.navAssistant,
+        ),
+      );
+    }
 
     if (!introLayout) {
       destinations.add(
