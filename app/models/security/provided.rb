@@ -257,7 +257,12 @@ module Security::Provided
     # already have a name plus a logo or website. This gate must be evaluated
     # before any brand-logo enrichment, otherwise setting logo_url first would
     # trip it and skip website_url backfill from providers that return links.
-    unless self.name.present? && (self.logo_url.present? || self.website_url.present?) && !clear_cache
+    # A security the provider has no logo or website for would otherwise be
+    # looked up again on every sync; once a day is plenty.
+    details_recently_tried = !clear_cache && self.name.present? &&
+      !Rails.cache.write("security_details_attempt:#{id}", true, expires_in: 1.day, unless_exist: true)
+
+    unless (self.name.present? && (self.logo_url.present? || self.website_url.present?) && !clear_cache) || details_recently_tried
       response = price_data_provider.fetch_security_info(
         symbol: ticker,
         exchange_operating_mic: exchange_operating_mic

@@ -986,7 +986,25 @@ class Provider::YahooFinance < Provider
       elapsed = Time.current - @last_request_time
       sleep_time = min_request_interval - elapsed
       sleep(sleep_time) if sleep_time > 0
+      wait_for_shared_request_slot
       @last_request_time = Time.current
+    end
+
+    # Syncs run in parallel (one job per connection and account), each with
+    # its own provider instance, so per-instance spacing alone still bursts
+    # Yahoo into rate limiting. A short-lived key in the shared cache spaces
+    # requests across all of them. Gives up waiting after a while rather than
+    # stalling a sync.
+    def wait_for_shared_request_slot
+      deadline = Time.current + 30
+      until Rails.cache.write("yahoo_finance:request_slot", true, expires_in: shared_request_interval, unless_exist: true)
+        break if Time.current > deadline
+        sleep(0.1)
+      end
+    end
+
+    def shared_request_interval
+      ENV.fetch("YAHOO_FINANCE_SHARED_REQUEST_INTERVAL", 0.5).to_f.seconds
     end
 
     # ================================

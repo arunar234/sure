@@ -181,6 +181,19 @@ class Security::ProvidedTest < ActiveSupport::TestCase
     assert_equal fallback_provider, @security.price_data_provider
   end
 
+  test "import_provider_details asks the provider at most once a day for a security it lacks a logo for" do
+    @security.update!(name: "Apple", logo_url: nil, website_url: nil)
+    provider = mock("provider")
+    provider.stubs(:class).returns(Provider::YahooFinance)
+    provider.expects(:fetch_security_info).once.returns(provider_error_response(Provider::Error.new("none")))
+    @security.stubs(:price_data_provider).returns(provider)
+
+    with_memory_cache do
+      @security.import_provider_details
+      @security.import_provider_details
+    end
+  end
+
   test "import_provider_details logs provider metadata failures to debug log" do
     provider = mock("provider")
     provider.stubs(:class).returns(Provider::TwelveData)
@@ -387,4 +400,13 @@ class Security::ProvidedTest < ActiveSupport::TestCase
     assert_equal "TSLA", ranked[0].ticker
     assert_equal "US", ranked[0].country_code, "US Tesla should rank first for US user"
   end
+
+  private
+    def with_memory_cache
+      original = Rails.cache
+      Rails.cache = ActiveSupport::Cache::MemoryStore.new
+      yield
+    ensure
+      Rails.cache = original
+    end
 end
