@@ -141,7 +141,7 @@ class _BankSyncScreenState extends State<BankSyncScreen> {
               ]),
             Padding(
               padding: const EdgeInsets.fromLTRB(4, 14, 4, 0),
-              child: Text('Scheduled syncs import what Plaid has already collected from your bank. A full bank check also runs once a night.',
+              child: Text('Each sync imports what Plaid has collected from your bank, and Plaid is asked to re-check the bank about once an hour. Investment holdings (share counts) update about once a day, when the brokerage sends them to Plaid.',
                   style: TextStyle(fontSize: 12.5, color: V2.subtle(context))),
             ),
           ],

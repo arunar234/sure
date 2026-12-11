@@ -33,6 +33,19 @@ class SyncScheduledItemsJobTest < ActiveJob::TestCase
     SyncScheduledItemsJob.perform_now
   end
 
+  test "with per-sync refresh off, refreshes at most once per refresh interval" do
+    Setting.stubs(:scheduled_sync_provider_refresh).returns(false)
+    Setting.stubs(:scheduled_sync_refresh_interval_minutes).returns(60)
+    Rails.cache.stubs(:write).returns(true).then.returns(false)
+    PlaidItem.any_instance.expects(:sync_later_with_provider_refresh).once
+    PlaidItem.any_instance.expects(:sync_later).once
+
+    schedule = due_schedule(@plaid_item)
+    SyncScheduledItemsJob.perform_now
+    schedule.reload.update_column(:next_run_at, 1.minute.ago)
+    SyncScheduledItemsJob.perform_now
+  end
+
   test "does not sync a schedule that is no longer due once locked" do
     due_schedule(@plaid_item)
     SyncSchedule.any_instance.stubs(:advance!).returns(false)

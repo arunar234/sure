@@ -36,11 +36,23 @@ class SyncScheduledItemsJob < ApplicationJob
     # does (its cooldown keeps the requests apart). Setting
     # scheduled_sync_provider_refresh turns that off for frequent schedules.
     def sync(item)
-      if Setting.scheduled_sync_provider_refresh && item.respond_to?(:sync_later_with_provider_refresh)
+      if item.respond_to?(:sync_later_with_provider_refresh) && refresh_due?(item)
         item.sync_later_with_provider_refresh
       else
         item.sync_later
       end
+    end
+
+    # Every scheduled sync refreshes, or (with that off) one in each
+    # scheduled_sync_refresh_interval_minutes per connection. The shared cache
+    # entry is written first, so concurrent ticks can't both refresh.
+    def refresh_due?(item)
+      return true if Setting.scheduled_sync_provider_refresh
+
+      interval = Setting.scheduled_sync_refresh_interval_minutes.to_i
+      return false unless interval.positive?
+
+      Rails.cache.write("scheduled_provider_refresh:#{item.class.name}:#{item.id}", true, expires_in: interval.minutes, unless_exist: true)
     end
 
     def capture_failure(schedule, item, error)

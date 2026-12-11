@@ -236,6 +236,9 @@ class Setting < RailsSettings::Base
   # bank (Plaid's separately billed /transactions/refresh). Off: scheduled syncs
   # import what the provider has already collected.
   field :scheduled_sync_provider_refresh, type: :boolean, default: ENV.fetch("SCHEDULED_SYNC_PROVIDER_REFRESH", "1") == "1"
+  # With per-sync refresh off, still ask the provider to re-check the bank at
+  # most this often per connection (minutes); blank = never on a schedule.
+  field :scheduled_sync_refresh_interval_minutes, type: :integer, default: ENV["SCHEDULED_SYNC_REFRESH_INTERVAL_MINUTES"].presence&.to_i
 
   # Daily market data (security price) import — mirrors auto_sync_* above.
   # Default time intentionally unchanged from the previous hardcoded
