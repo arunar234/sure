@@ -2461,6 +2461,24 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Couldn\'t change this. Check your connection and try again.'**
   String get accountNetWorthChangeFailed;
+
+  /// Account page trades view.
+  ///
+  /// In en, this message translates to:
+  /// **'Trades'**
+  String get accountTabTrades;
+
+  /// Account page trades view.
+  ///
+  /// In en, this message translates to:
+  /// **'Cash activity'**
+  String get accountTabCashActivity;
+
+  /// Account page trades view.
+  ///
+  /// In en, this message translates to:
+  /// **'No trades yet.'**
+  String get tradesEmpty;
 }
 
 class _AppLocalizationsDelegate

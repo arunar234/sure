@@ -1252,5 +1252,11 @@
   "accountIncludedInNetWorth": "Counted in net worth again",
   "@accountIncludedInNetWorth": {"description": "Account page net worth menu."},
   "accountNetWorthChangeFailed": "Couldn't change this. Check your connection and try again.",
-  "@accountNetWorthChangeFailed": {"description": "Account page net worth menu."}
+  "@accountNetWorthChangeFailed": {"description": "Account page net worth menu."},
+  "accountTabTrades": "Trades",
+  "@accountTabTrades": {"description": "Account page trades view."},
+  "accountTabCashActivity": "Cash activity",
+  "@accountTabCashActivity": {"description": "Account page trades view."},
+  "tradesEmpty": "No trades yet.",
+  "@tradesEmpty": {"description": "Account page trades view."}
 }

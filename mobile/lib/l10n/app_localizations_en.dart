@@ -1375,4 +1375,13 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get accountNetWorthChangeFailed =>
       'Couldn\'t change this. Check your connection and try again.';
+
+  @override
+  String get accountTabTrades => 'Trades';
+
+  @override
+  String get accountTabCashActivity => 'Cash activity';
+
+  @override
+  String get tradesEmpty => 'No trades yet.';
 }

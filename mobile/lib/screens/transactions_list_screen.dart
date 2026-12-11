@@ -10,6 +10,8 @@ import '../providers/transactions_provider.dart';
 import '../screens/transaction_edit_screen.dart';
 import '../screens/transaction_form_screen.dart';
 import '../widgets/account_detail_header.dart';
+import '../widgets/account_trades_list.dart';
+import '../widgets/sure_segmented_control.dart';
 import '../widgets/category_filter.dart';
 import '../widgets/sync_status_badge.dart';
 import '../services/log_service.dart';
@@ -137,6 +139,11 @@ class _TransactionsListScreenState extends State<TransactionsListScreen> {
     );
   }
 
+  /// Investment-type accounts record buys and sells as trades, which the
+  /// transactions list doesn't include; they get a Trades view, shown first.
+  bool get _hasTrades => const {'investment', 'crypto'}.contains(widget.account.accountType);
+  bool _showTrades = true;
+
   /// The account as the list currently has it, so the menu reflects a change
   /// made here without leaving the page.
   Account get _currentAccount {
@@ -166,7 +173,9 @@ class _TransactionsListScreenState extends State<TransactionsListScreen> {
               : l.accountIncludedInNetWorth),
     ));
     // Net worth totals come from the server; refresh them too.
-    if (ok) await accountsProvider.fetchAccounts(accessToken: token, forceSync: true);
+    if (ok) {
+      await accountsProvider.fetchAccounts(accessToken: token, forceSync: true);
+    }
   }
 
   void _toggleSelectionMode() {
@@ -435,8 +444,22 @@ class _TransactionsListScreenState extends State<TransactionsListScreen> {
       body: Column(
         children: [
           AccountDetailHeader(account: widget.account),
+          if (_hasTrades)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
+              child: SureSegmentedControl<bool>(
+                selected: _showTrades,
+                onChanged: (v) => setState(() => _showTrades = v),
+                segments: [
+                  SureSegment(value: true, label: l.accountTabTrades),
+                  SureSegment(value: false, label: l.accountTabCashActivity),
+                ],
+              ),
+            ),
           Expanded(
-            child: Consumer<TransactionsProvider>(
+            child: _hasTrades && _showTrades
+                ? AccountTradesList(account: widget.account)
+                : Consumer<TransactionsProvider>(
               builder: (context, transactionsProvider, child) {
           if (transactionsProvider.isLoading) {
             return const Center(child: CircularProgressIndicator());
