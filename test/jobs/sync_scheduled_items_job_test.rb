@@ -24,6 +24,15 @@ class SyncScheduledItemsJobTest < ActiveJob::TestCase
     SyncScheduledItemsJob.perform_now
   end
 
+  test "a Plaid connection only imports when scheduled refreshes are turned off" do
+    due_schedule(@plaid_item)
+    Setting.stubs(:scheduled_sync_provider_refresh).returns(false)
+    PlaidItem.any_instance.expects(:sync_later_with_provider_refresh).never
+    PlaidItem.any_instance.expects(:sync_later).once
+
+    SyncScheduledItemsJob.perform_now
+  end
+
   test "does not sync a schedule that is no longer due once locked" do
     due_schedule(@plaid_item)
     SyncSchedule.any_instance.stubs(:advance!).returns(false)

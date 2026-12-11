@@ -232,6 +232,10 @@ class Setting < RailsSettings::Base
   field :auto_sync_enabled, type: :boolean, default: ENV.fetch("AUTO_SYNC_ENABLED", "1") == "1"
   field :auto_sync_time, type: :string, default: ENV.fetch("AUTO_SYNC_TIME", "02:22")
   field :auto_sync_timezone, type: :string, default: ENV.fetch("AUTO_SYNC_TIMEZONE", "UTC")
+  # Whether per-connection scheduled syncs also ask the provider to re-check the
+  # bank (Plaid's separately billed /transactions/refresh). Off: scheduled syncs
+  # import what the provider has already collected.
+  field :scheduled_sync_provider_refresh, type: :boolean, default: ENV.fetch("SCHEDULED_SYNC_PROVIDER_REFRESH", "1") == "1"
 
   # Daily market data (security price) import — mirrors auto_sync_* above.
   # Default time intentionally unchanged from the previous hardcoded
