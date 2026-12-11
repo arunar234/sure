@@ -128,9 +128,11 @@ class _TransactionsListScreenState extends State<TransactionsListScreen> {
       return;
     }
 
+    // Show saved transactions immediately, then fetch the latest from the server.
     await transactionsProvider.fetchTransactions(
       accessToken: accessToken,
       accountId: widget.account.id,
+      forceSync: true,
     );
   }
 

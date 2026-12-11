@@ -111,6 +111,8 @@ class TransactionsProvider with ChangeNotifier {
       );
 
       _transactions = localTransactions;
+      // Saved transactions show at once; a server refresh continues behind them.
+      if (localTransactions.isNotEmpty) _isLoading = false;
       notifyListeners();
 
       // If online and force sync, or if local storage is empty, sync from server

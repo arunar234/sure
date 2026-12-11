@@ -32,7 +32,7 @@ class PreferencesService {
 
   Future<bool> getGroupByType() async {
     final prefs = await _preferences;
-    return prefs.getBool(_groupByTypeKey) ?? false;
+    return prefs.getBool(_groupByTypeKey) ?? true;
   }
 
   Future<void> setGroupByType(bool value) async {

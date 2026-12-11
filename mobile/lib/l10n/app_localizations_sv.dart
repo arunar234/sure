@@ -1336,4 +1336,38 @@ class AppLocalizationsSv extends AppLocalizations {
   String amazonSyncLogLine(String account, String kind, int found, int added) {
     return '$account · $kind · $found found, $added new';
   }
+
+  @override
+  String get dashboardCheckingBanks => 'Checking banks for new transactions…';
+
+  @override
+  String get dashboardUpdating => 'Updating…';
+
+  @override
+  String get dashboardShowingSaved => 'Showing saved balances';
+
+  @override
+  String get dashboardUpdatedJustNow => 'Updated just now';
+
+  @override
+  String dashboardUpdatedMinutesAgo(int minutes) {
+    String _temp0 = intl.Intl.pluralLogic(
+      minutes,
+      locale: localeName,
+      other: 'Updated $minutes min ago',
+      one: 'Updated 1 min ago',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String dashboardUpdatedHoursAgo(int hours) {
+    String _temp0 = intl.Intl.pluralLogic(
+      hours,
+      locale: localeName,
+      other: 'Updated $hours hours ago',
+      one: 'Updated 1 hour ago',
+    );
+    return '$_temp0';
+  }
 }

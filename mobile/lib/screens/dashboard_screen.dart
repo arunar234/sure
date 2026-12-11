@@ -5,6 +5,7 @@ import '../models/account.dart';
 import '../providers/auth_provider.dart';
 import '../providers/accounts_provider.dart';
 import '../providers/transactions_provider.dart';
+import '../services/bank_sync_service.dart';
 import '../services/log_service.dart';
 import '../services/preferences_service.dart';
 import '../widgets/account_card.dart';
@@ -17,7 +18,6 @@ import '../theme/sure_colors.dart';
 import '../theme/sure_spacing.dart';
 import '../theme/sure_tokens.dart';
 import '../theme/sure_typography.dart';
-import 'transaction_form_screen.dart';
 import 'transactions_list_screen.dart';
 import '../l10n/app_localizations.dart';
 
@@ -28,7 +28,7 @@ class DashboardScreen extends StatefulWidget {
   DashboardScreenState createState() => DashboardScreenState();
 }
 
-class DashboardScreenState extends State<DashboardScreen> {
+class DashboardScreenState extends State<DashboardScreen> with WidgetsBindingObserver {
   final LogService _log = LogService.instance;
   bool _showSyncSuccess = false;
   int _previousPendingCount = 0;
@@ -43,11 +43,25 @@ class DashboardScreenState extends State<DashboardScreen> {
   bool _groupByType = false;
   final Set<String> _collapsedGroups = {};
 
+  // Fresh data on open: a server bank sync at most this often, and a balance
+  // refresh on resume when the shown data is older than [_staleAfter].
+  static const _bankSyncEvery = Duration(minutes: 10);
+  static const _staleAfter = Duration(minutes: 1);
+  final BankSyncService _bankSync = BankSyncService();
+  DateTime? _lastBankSync;
+  bool _bankSyncRunning = false;
+  Timer? _agoTicker;
+
   @override
   void initState() {
     super.initState();
-    _loadAccounts();
+    WidgetsBinding.instance.addObserver(this);
     _loadPreferences();
+    _refreshEverything();
+    // Keeps the "Updated 2 min ago" label current.
+    _agoTicker = Timer.periodic(const Duration(seconds: 30), (_) {
+      if (mounted) setState(() {});
+    });
 
     // Listen for sync completion to show success indicator
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -60,6 +74,8 @@ class DashboardScreenState extends State<DashboardScreen> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _agoTicker?.cancel();
     _syncSuccessTimer?.cancel();
     _transactionsProvider?.removeListener(_onTransactionsChanged);
     super.dispose();
@@ -97,6 +113,35 @@ class DashboardScreenState extends State<DashboardScreen> {
     });
   }
 
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state != AppLifecycleState.resumed) return;
+    final updated = context.read<AccountsProvider>().lastUpdated;
+    if (updated == null || DateTime.now().difference(updated) > _staleAfter) {
+      _refreshEverything();
+    }
+  }
+
+  /// Shows saved balances at once, fetches the latest from the server, then
+  /// asks the server to pull from the banks and refetches when that's done.
+  Future<void> _refreshEverything({bool forceBankSync = false}) async {
+    await _loadAccounts();
+    if (!mounted || _bankSyncRunning) return;
+    final last = _lastBankSync;
+    if (!forceBankSync && last != null && DateTime.now().difference(last) < _bankSyncEvery) {
+      return;
+    }
+
+    final token = await context.read<AuthProvider>().getValidAccessToken();
+    if (token == null || !mounted) return;
+    setState(() => _bankSyncRunning = true);
+    _lastBankSync = DateTime.now();
+    final completed = await _bankSync.syncAndWait(accessToken: token);
+    if (!mounted) return;
+    setState(() => _bankSyncRunning = false);
+    if (completed) await _loadAccounts();
+  }
+
   Future<void> _loadAccounts() async {
     final authProvider = Provider.of<AuthProvider>(context, listen: false);
     final accountsProvider = Provider.of<AccountsProvider>(context, listen: false);
@@ -108,7 +153,7 @@ class DashboardScreenState extends State<DashboardScreen> {
       return;
     }
 
-    await accountsProvider.fetchAccounts(accessToken: accessToken);
+    await accountsProvider.fetchAccounts(accessToken: accessToken, forceSync: true);
     
     // Check if unauthorized
     if (accountsProvider.errorMessage == 'unauthorized') {
@@ -172,8 +217,8 @@ class DashboardScreenState extends State<DashboardScreen> {
       // Perform full sync: upload pending, download from server, sync accounts
       await transactionsProvider.syncTransactions(accessToken: accessToken);
 
-      // Reload accounts to show updated balances
-      await _loadAccounts();
+      // Reload accounts, then pull the latest from the banks.
+      await _refreshEverything(forceBankSync: true);
 
       if (mounted) {
         ScaffoldMessenger.of(context).clearSnackBars();
@@ -298,69 +343,8 @@ class DashboardScreenState extends State<DashboardScreen> {
     }
   }
 
-  Future<void> _handleAccountTap(Account account) async {
-    final l = AppLocalizations.of(context);
-    final palette = SureColors.of(context).palette;
-    final result = await showModalBottomSheet<bool>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (context) => TransactionFormScreen(account: account),
-    );
-
-    // Refresh accounts if transaction was created successfully
-    if (result == true && mounted) {
-      // Show loading indicator
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Row(
-            children: [
-              const SizedBox(
-                width: 16,
-                height: 16,
-                child: CircularProgressIndicator(
-                  strokeWidth: 2,
-                  valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(child: Text(l.dashboardRefreshing)),
-            ],
-          ),
-          duration: const Duration(seconds: 2),
-        ),
-      );
-
-      // Small delay to ensure smooth UI transition
-      await Future.delayed(const Duration(milliseconds: 50));
-
-      // Refresh the accounts
-      await _loadAccounts();
-
-      // Hide loading snackbar and show success
-      if (mounted) {
-        ScaffoldMessenger.of(context).clearSnackBars();
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Row(
-              children: [
-                SureIcon(SureIcons.circleCheck, color: palette.textInverse),
-                const SizedBox(width: 12),
-                Text(
-                  l.dashboardAccountsUpdated,
-                  style: TextStyle(color: palette.textInverse),
-                ),
-              ],
-            ),
-            backgroundColor: palette.success,
-            duration: const Duration(seconds: 1),
-          ),
-        );
-      }
-    }
-  }
-
-  Future<void> _handleAccountSwipe(Account account) async {
+  /// Opens the account's transactions (new ones are added from there).
+  Future<void> _openAccount(Account account) async {
     await Navigator.push(
       context,
       MaterialPageRoute(
@@ -514,6 +498,14 @@ class DashboardScreenState extends State<DashboardScreen> {
                   ),
                 ),
 
+                SliverToBoxAdapter(
+                  child: _FreshnessLine(
+                    lastUpdated: accountsProvider.lastUpdated,
+                    refreshing: accountsProvider.isRefreshing,
+                    bankSyncing: _bankSyncRunning,
+                  ),
+                ),
+
                 // Currency filter
                 SliverToBoxAdapter(
                   child: CurrencyFilter(
@@ -612,8 +604,7 @@ class DashboardScreenState extends State<DashboardScreen> {
               final account = accounts[index];
               return AccountCard(
                 account: account,
-                onTap: () => _handleAccountTap(account),
-                onSwipe: () => _handleAccountSwipe(account),
+                onTap: () => _openAccount(account),
               );
             },
             childCount: accounts.length,
@@ -621,6 +612,14 @@ class DashboardScreenState extends State<DashboardScreen> {
         ),
       ),
     ];
+  }
+
+  /// The group's total in its currency, or null when it mixes currencies.
+  String? _groupSubtotal(List<Account> accounts) {
+    final currencies = accounts.map((a) => a.currency).toSet();
+    if (currencies.length != 1) return null;
+    final total = accounts.fold<double>(0, (sum, a) => sum + a.balanceAsDouble);
+    return _formatAmount(currencies.first, total);
   }
 
   List<Widget> _buildGroupedAccountsList(List<Account> accounts) {
@@ -644,6 +643,7 @@ class DashboardScreenState extends State<DashboardScreen> {
           child: _CollapsibleTypeHeader(
             title: displayName,
             count: groupAccounts.length,
+            subtotal: _groupSubtotal(groupAccounts),
             accountType: accountType,
             isCollapsed: isCollapsed,
             onToggle: () {
@@ -669,8 +669,7 @@ class DashboardScreenState extends State<DashboardScreen> {
                   final account = groupAccounts[index];
                   return AccountCard(
                     account: account,
-                    onTap: () => _handleAccountTap(account),
-                    onSwipe: () => _handleAccountSwipe(account),
+                    onTap: () => _openAccount(account),
                   );
                 },
                 childCount: groupAccounts.length,
@@ -688,6 +687,7 @@ class DashboardScreenState extends State<DashboardScreen> {
 class _CollapsibleTypeHeader extends StatelessWidget {
   final String title;
   final int count;
+  final String? subtotal;
   final String accountType;
   final bool isCollapsed;
   final VoidCallback onToggle;
@@ -695,6 +695,7 @@ class _CollapsibleTypeHeader extends StatelessWidget {
   const _CollapsibleTypeHeader({
     required this.title,
     required this.count,
+    this.subtotal,
     required this.accountType,
     required this.isCollapsed,
     required this.onToggle,
@@ -765,6 +766,17 @@ class _CollapsibleTypeHeader extends StatelessWidget {
               ),
             ),
             const Spacer(),
+            if (subtotal != null) ...[
+              Text(
+                subtotal!,
+                style: TextStyle(
+                  color: palette.textSecondary,
+                  fontWeight: SureTokens.weightMedium,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
+              ),
+              const SizedBox(width: SureSpacing.md),
+            ],
             SureIcon(
               isCollapsed ? SureIcons.chevronDown : SureIcons.chevronUp,
               size: SureIconSize.md,
@@ -772,6 +784,54 @@ class _CollapsibleTypeHeader extends StatelessWidget {
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// "Updated 2 min ago" under the net worth, or what is refreshing right now.
+class _FreshnessLine extends StatelessWidget {
+  const _FreshnessLine({required this.lastUpdated, required this.refreshing, required this.bankSyncing});
+
+  final DateTime? lastUpdated;
+  final bool refreshing;
+  final bool bankSyncing;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = AppLocalizations.of(context);
+    final palette = SureColors.of(context).palette;
+    final String text;
+    if (bankSyncing) {
+      text = l.dashboardCheckingBanks;
+    } else if (refreshing) {
+      text = l.dashboardUpdating;
+    } else if (lastUpdated == null) {
+      text = l.dashboardShowingSaved;
+    } else {
+      final minutes = DateTime.now().difference(lastUpdated!).inMinutes;
+      text = minutes < 1
+          ? l.dashboardUpdatedJustNow
+          : minutes < 60
+              ? l.dashboardUpdatedMinutesAgo(minutes)
+              : l.dashboardUpdatedHoursAgo(minutes ~/ 60);
+    }
+    final busy = bankSyncing || refreshing;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(SureSpacing.xl, 0, SureSpacing.xl, SureSpacing.sm),
+      child: Row(
+        children: [
+          if (busy)
+            SizedBox(
+              width: 12,
+              height: 12,
+              child: CircularProgressIndicator(strokeWidth: 1.5, color: palette.textSubdued),
+            )
+          else
+            Icon(Icons.check_circle_outline, size: 14, color: palette.textSubdued),
+          const SizedBox(width: SureSpacing.sm),
+          Text(text, style: TextStyle(fontSize: SureTypography.xs, color: palette.textSubdued)),
+        ],
       ),
     );
   }

@@ -2389,6 +2389,42 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{account} · {kind} · {found} found, {added} new'**
   String amazonSyncLogLine(String account, String kind, int found, int added);
+
+  /// Dashboard freshness line.
+  ///
+  /// In en, this message translates to:
+  /// **'Checking banks for new transactions…'**
+  String get dashboardCheckingBanks;
+
+  /// Dashboard freshness line.
+  ///
+  /// In en, this message translates to:
+  /// **'Updating…'**
+  String get dashboardUpdating;
+
+  /// Dashboard freshness line.
+  ///
+  /// In en, this message translates to:
+  /// **'Showing saved balances'**
+  String get dashboardShowingSaved;
+
+  /// Dashboard freshness line.
+  ///
+  /// In en, this message translates to:
+  /// **'Updated just now'**
+  String get dashboardUpdatedJustNow;
+
+  /// Dashboard freshness line.
+  ///
+  /// In en, this message translates to:
+  /// **'{minutes, plural, =1{Updated 1 min ago} other{Updated {minutes} min ago}}'**
+  String dashboardUpdatedMinutesAgo(int minutes);
+
+  /// Dashboard freshness line.
+  ///
+  /// In en, this message translates to:
+  /// **'{hours, plural, =1{Updated 1 hour ago} other{Updated {hours} hours ago}}'**
+  String dashboardUpdatedHoursAgo(int hours);
 }
 
 class _AppLocalizationsDelegate

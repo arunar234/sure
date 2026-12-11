@@ -1228,5 +1228,17 @@
   "amazonSyncLog": "Sync log",
   "@amazonSyncLog": {"description": "Auditor Amazon feature: amazonSyncLog."},
   "amazonSyncLogLine": "{account} · {kind} · {found} found, {added} new",
-  "@amazonSyncLogLine": {"description": "Auditor Amazon feature: amazonSyncLogLine.", "placeholders": {"account": {"type": "String"}, "kind": {"type": "String"}, "found": {"type": "int"}, "added": {"type": "int"}}}
+  "@amazonSyncLogLine": {"description": "Auditor Amazon feature: amazonSyncLogLine.", "placeholders": {"account": {"type": "String"}, "kind": {"type": "String"}, "found": {"type": "int"}, "added": {"type": "int"}}},
+  "dashboardCheckingBanks": "Checking banks for new transactions…",
+  "@dashboardCheckingBanks": {"description": "Dashboard freshness line."},
+  "dashboardUpdating": "Updating…",
+  "@dashboardUpdating": {"description": "Dashboard freshness line."},
+  "dashboardShowingSaved": "Showing saved balances",
+  "@dashboardShowingSaved": {"description": "Dashboard freshness line."},
+  "dashboardUpdatedJustNow": "Updated just now",
+  "@dashboardUpdatedJustNow": {"description": "Dashboard freshness line."},
+  "dashboardUpdatedMinutesAgo": "{minutes, plural, =1{Updated 1 min ago} other{Updated {minutes} min ago}}",
+  "@dashboardUpdatedMinutesAgo": {"description": "Dashboard freshness line.", "placeholders": {"minutes": {"type": "int"}}},
+  "dashboardUpdatedHoursAgo": "{hours, plural, =1{Updated 1 hour ago} other{Updated {hours} hours ago}}",
+  "@dashboardUpdatedHoursAgo": {"description": "Dashboard freshness line.", "placeholders": {"hours": {"type": "int"}}}
 }

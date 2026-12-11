@@ -28,7 +28,14 @@ class AccountsProvider with ChangeNotifier {
   String? _familyCurrency;
   bool _isBalanceSheetStale = false;
 
+  // When balances were last fetched from the server (null: not yet this
+  // launch), and whether a refresh runs behind the saved data on screen.
+  DateTime? _lastUpdated;
+  bool _isRefreshing = false;
+
   List<Account> get accounts => _accounts;
+  DateTime? get lastUpdated => _lastUpdated;
+  bool get isRefreshing => _isRefreshing;
   bool get isLoading => _isLoading;
   bool get isInitializing => _isInitializing;
   String? get errorMessage => _errorMessage;
@@ -97,7 +104,10 @@ class AccountsProvider with ChangeNotifier {
     required String accessToken,
     bool forceSync = false,
   }) async {
-    _isLoading = true;
+    // With accounts already on screen, refresh behind them instead of
+    // replacing them with a spinner.
+    _isLoading = _accounts.isEmpty;
+    _isRefreshing = true;
     _errorMessage = null;
     notifyListeners();
 
@@ -107,6 +117,7 @@ class AccountsProvider with ChangeNotifier {
       if (cachedAccounts.isNotEmpty) {
         _accounts = cachedAccounts;
         _isInitializing = false;
+        _isLoading = false;
         notifyListeners();
       }
 
@@ -133,6 +144,7 @@ class AccountsProvider with ChangeNotifier {
           // Update in-memory accounts
           _accounts = serverAccounts;
           _errorMessage = null;
+          _lastUpdated = DateTime.now();
         } else {
           // If server fetch failed but we have cached data, that's OK
           if (_accounts.isEmpty) {
@@ -151,6 +163,7 @@ class AccountsProvider with ChangeNotifier {
       }
 
       _isLoading = false;
+      _isRefreshing = false;
       _isInitializing = false;
       notifyListeners();
       return _accounts.isNotEmpty;
@@ -183,6 +196,7 @@ class AccountsProvider with ChangeNotifier {
         }
       }
       _isLoading = false;
+      _isRefreshing = false;
       _isInitializing = false;
       notifyListeners();
       return _accounts.isNotEmpty;
