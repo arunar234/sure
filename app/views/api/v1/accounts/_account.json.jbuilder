@@ -15,6 +15,11 @@ json.account_type account.accountable_type&.underscore
 json.subtype account.subtype
 json.status account.status
 json.exclude_from_net_worth account.exclude_from_net_worth?
+json.exclude_from_reports account.exclude_from_reports?
+json.linked account.linked?
+json.provider_name account.provider_name
+json.syncing account.syncing?
+json.last_synced_at account.last_synced_at&.iso8601
 json.institution_name account.institution_name
 json.institution_domain account.institution_domain
 json.created_at account.created_at.iso8601

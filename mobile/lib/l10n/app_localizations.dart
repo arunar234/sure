@@ -2479,6 +2479,180 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'No trades yet.'**
   String get tradesEmpty;
+
+  /// Account settings screens.
+  ///
+  /// In en, this message translates to:
+  /// **'Manage'**
+  String get settingsSectionManage;
+
+  /// Account settings screens.
+  ///
+  /// In en, this message translates to:
+  /// **'Accounts'**
+  String get manageAccountsTitle;
+
+  /// Account settings screens.
+  ///
+  /// In en, this message translates to:
+  /// **'Names, net worth, reports, sync'**
+  String get manageAccountsSubtitle;
+
+  /// Account settings screens.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t load. Check Tailscale and pull to retry.'**
+  String get manageLoadFailed;
+
+  /// Account settings screens.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t save. Check your connection and try again.'**
+  String get manageSaveFailed;
+
+  /// Account settings screens.
+  ///
+  /// In en, this message translates to:
+  /// **'Disabled'**
+  String get accountStatusDisabled;
+
+  /// Account settings screens.
+  ///
+  /// In en, this message translates to:
+  /// **'Not in reports'**
+  String get accountStatusNoReports;
+
+  /// Account settings screens.
+  ///
+  /// In en, this message translates to:
+  /// **'Counted everywhere'**
+  String get accountStatusAllOn;
+
+  /// Account settings screens.
+  ///
+  /// In en, this message translates to:
+  /// **'Account settings'**
+  String get accountSettingsTitle;
+
+  /// Account settings screens.
+  ///
+  /// In en, this message translates to:
+  /// **'Rename account'**
+  String get accountSettingsRename;
+
+  /// Account settings screens.
+  ///
+  /// In en, this message translates to:
+  /// **'Name'**
+  String get accountSettingsName;
+
+  /// Account settings screens.
+  ///
+  /// In en, this message translates to:
+  /// **'Count in net worth'**
+  String get accountSettingsCountInNetWorth;
+
+  /// Account settings screens.
+  ///
+  /// In en, this message translates to:
+  /// **'Off for balances you track but don\'t own yet, like unvested RSUs. Still listed and in reports.'**
+  String get accountSettingsCountInNetWorthHelp;
+
+  /// Account settings screens.
+  ///
+  /// In en, this message translates to:
+  /// **'Include in reports & budgets'**
+  String get accountSettingsIncludeInReports;
+
+  /// Account settings screens.
+  ///
+  /// In en, this message translates to:
+  /// **'Off leaves it out of net worth, spending, cash flow, budgets and investment reports.'**
+  String get accountSettingsIncludeInReportsHelp;
+
+  /// Account settings screens.
+  ///
+  /// In en, this message translates to:
+  /// **'Active'**
+  String get accountSettingsActive;
+
+  /// Account settings screens.
+  ///
+  /// In en, this message translates to:
+  /// **'Off disables the account: it stops syncing and is hidden, but its history is kept.'**
+  String get accountSettingsActiveHelp;
+
+  /// Account settings screens.
+  ///
+  /// In en, this message translates to:
+  /// **'Sync from bank now'**
+  String get accountSettingsSyncNow;
+
+  /// Account settings screens.
+  ///
+  /// In en, this message translates to:
+  /// **'Recalculate balances'**
+  String get accountSettingsRecalculate;
+
+  /// Account settings screens.
+  ///
+  /// In en, this message translates to:
+  /// **'Syncing…'**
+  String get accountSettingsSyncing;
+
+  /// Account settings screens.
+  ///
+  /// In en, this message translates to:
+  /// **'Not synced yet'**
+  String get accountSettingsNeverSynced;
+
+  /// Account settings screens.
+  ///
+  /// In en, this message translates to:
+  /// **'Last synced {when}'**
+  String accountSettingsLastSynced(String when);
+
+  /// Account settings screens.
+  ///
+  /// In en, this message translates to:
+  /// **'Syncing with the bank. Balances update in a minute or two.'**
+  String get accountSettingsSyncStarted;
+
+  /// Account settings screens.
+  ///
+  /// In en, this message translates to:
+  /// **'Recalculating balances.'**
+  String get accountSettingsRecalcStarted;
+
+  /// Account settings screens.
+  ///
+  /// In en, this message translates to:
+  /// **'Type'**
+  String get accountSettingsType;
+
+  /// Account settings screens.
+  ///
+  /// In en, this message translates to:
+  /// **'Institution'**
+  String get accountSettingsInstitution;
+
+  /// Account settings screens.
+  ///
+  /// In en, this message translates to:
+  /// **'Connection'**
+  String get accountSettingsConnection;
+
+  /// Account settings screens.
+  ///
+  /// In en, this message translates to:
+  /// **'Manual'**
+  String get accountSettingsManual;
+
+  /// Account settings screens.
+  ///
+  /// In en, this message translates to:
+  /// **'Currency'**
+  String get accountSettingsCurrency;
 }
 
 class _AppLocalizationsDelegate

@@ -5,8 +5,9 @@ class Api::V1::AccountsController < Api::V1::BaseController
 
   # Ensure proper scope authorization for read access
   before_action :ensure_read_scope
-  before_action -> { authorize_scope!(:write) }, only: :update
-  before_action :reject_guest_writes!, only: :update
+  before_action -> { authorize_scope!(:write) }, only: %i[update sync]
+  before_action :reject_guest_writes!, only: %i[update sync]
+  before_action :set_manageable_account, only: %i[update sync]
 
   def index
     @per_page = safe_per_page_param
@@ -55,23 +56,46 @@ class Api::V1::AccountsController < Api::V1::BaseController
     }, status: :internal_server_error
   end
 
-  # Only the per-account display preference that the mobile app edits:
-  # PATCH /api/v1/accounts/:id { "exclude_from_net_worth": true }
+  # The account settings the mobile app edits:
+  # PATCH /api/v1/accounts/:id { "name", "exclude_from_net_worth", "exclude_from_reports", "active" }
   def update
-    return render(json: { error: "not_found", message: "Account not found" }, status: :not_found) unless valid_uuid?(params[:id])
-
-    @account = accounts_scope.find(params[:id])
-    unless @account.permission_for(current_resource_owner).in?([ :owner, :full_control ])
-      return render json: { error: "forbidden", message: "You can't change this account" }, status: :forbidden
+    Account.transaction do
+      @account.update!(params.permit(:name, :exclude_from_net_worth, :exclude_from_reports))
+      set_active(params[:active]) if params.key?(:active)
     end
-
-    @account.update!(params.permit(:exclude_from_net_worth))
     render :show
-  rescue ActiveRecord::RecordNotFound
-    render json: { error: "not_found", message: "Account not found" }, status: :not_found
+  rescue ActiveRecord::RecordInvalid => e
+    render json: { error: "validation_failed", message: e.record.errors.full_messages.to_sentence }, status: :unprocessable_entity
+  end
+
+  # POST /api/v1/accounts/:id/sync — pull this account from its bank now
+  def sync
+    @account.sync_with_providers_later
+    render :show, status: :accepted
   end
 
   private
+    def set_manageable_account
+      unless valid_uuid?(params[:id])
+        return render json: { error: "not_found", message: "Account not found" }, status: :not_found
+      end
+
+      @account = current_resource_owner.family.accounts.accessible_by(current_resource_owner).find_by(id: params[:id])
+      return render json: { error: "not_found", message: "Account not found" }, status: :not_found unless @account
+
+      unless @account.permission_for(current_resource_owner).in?([ :owner, :full_control ])
+        render json: { error: "forbidden", message: "You can't change this account" }, status: :forbidden
+      end
+    end
+
+    def set_active(value)
+      active = ActiveModel::Type::Boolean.new.cast(value)
+      if active && @account.disabled?
+        @account.enable!
+      elsif !active && @account.active?
+        @account.disable!
+      end
+    end
 
     def ensure_read_scope
       authorize_scope!(:read)

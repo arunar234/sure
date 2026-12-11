@@ -1398,4 +1398,99 @@ class AppLocalizationsSv extends AppLocalizations {
 
   @override
   String get tradesEmpty => 'No trades yet.';
+
+  @override
+  String get settingsSectionManage => 'Manage';
+
+  @override
+  String get manageAccountsTitle => 'Accounts';
+
+  @override
+  String get manageAccountsSubtitle => 'Names, net worth, reports, sync';
+
+  @override
+  String get manageLoadFailed =>
+      'Couldn\'t load. Check Tailscale and pull to retry.';
+
+  @override
+  String get manageSaveFailed =>
+      'Couldn\'t save. Check your connection and try again.';
+
+  @override
+  String get accountStatusDisabled => 'Disabled';
+
+  @override
+  String get accountStatusNoReports => 'Not in reports';
+
+  @override
+  String get accountStatusAllOn => 'Counted everywhere';
+
+  @override
+  String get accountSettingsTitle => 'Account settings';
+
+  @override
+  String get accountSettingsRename => 'Rename account';
+
+  @override
+  String get accountSettingsName => 'Name';
+
+  @override
+  String get accountSettingsCountInNetWorth => 'Count in net worth';
+
+  @override
+  String get accountSettingsCountInNetWorthHelp =>
+      'Off for balances you track but don\'t own yet, like unvested RSUs. Still listed and in reports.';
+
+  @override
+  String get accountSettingsIncludeInReports => 'Include in reports & budgets';
+
+  @override
+  String get accountSettingsIncludeInReportsHelp =>
+      'Off leaves it out of net worth, spending, cash flow, budgets and investment reports.';
+
+  @override
+  String get accountSettingsActive => 'Active';
+
+  @override
+  String get accountSettingsActiveHelp =>
+      'Off disables the account: it stops syncing and is hidden, but its history is kept.';
+
+  @override
+  String get accountSettingsSyncNow => 'Sync from bank now';
+
+  @override
+  String get accountSettingsRecalculate => 'Recalculate balances';
+
+  @override
+  String get accountSettingsSyncing => 'Syncing…';
+
+  @override
+  String get accountSettingsNeverSynced => 'Not synced yet';
+
+  @override
+  String accountSettingsLastSynced(String when) {
+    return 'Last synced $when';
+  }
+
+  @override
+  String get accountSettingsSyncStarted =>
+      'Syncing with the bank. Balances update in a minute or two.';
+
+  @override
+  String get accountSettingsRecalcStarted => 'Recalculating balances.';
+
+  @override
+  String get accountSettingsType => 'Type';
+
+  @override
+  String get accountSettingsInstitution => 'Institution';
+
+  @override
+  String get accountSettingsConnection => 'Connection';
+
+  @override
+  String get accountSettingsManual => 'Manual';
+
+  @override
+  String get accountSettingsCurrency => 'Currency';
 }

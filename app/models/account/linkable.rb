@@ -21,6 +21,25 @@ module Account::Linkable
     }
   end
 
+  # Syncs the account now: a linked account asks each provider connection to
+  # pull from the bank (each one syncs the account when it finishes); a manual
+  # account only recalculates its balances. No-op while a sync is running.
+  def sync_with_providers_later
+    return if syncing?
+
+    unless linked?
+      sync_later
+      return
+    end
+
+    account_providers.each do |account_provider|
+      item = account_provider.adapter&.item
+      next unless item && !item.syncing?
+
+      item.is_a?(PlaidItem) ? item.sync_later_with_provider_refresh : item.sync_later
+    end
+  end
+
   # A "linked" account gets transaction and balance data from a third party like Plaid or SimpleFin
   def linked?
     account_providers.any? || plaid_account.present? || simplefin_account.present?

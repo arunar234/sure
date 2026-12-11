@@ -309,12 +309,55 @@ class Api::V1::AccountsControllerTest < ActionDispatch::IntegrationTest
     write_key = ApiKey.create!(user: @user, name: "Write", scopes: [ "read_write" ], source: "mobile", display_key: "write_#{SecureRandom.hex(8)}")
     account = accounts(:depository)
 
-    patch "/api/v1/accounts/#{account.id}", params: { exclude_from_net_worth: true, name: "ignored" }, headers: api_headers(write_key), as: :json
+    patch "/api/v1/accounts/#{account.id}", params: { exclude_from_net_worth: true, balance: 1 }, headers: api_headers(write_key), as: :json
 
     assert_response :success
     assert account.reload.exclude_from_net_worth?
-    assert_not_equal "ignored", account.name
+    assert_not_equal 1, account.balance, "only account settings can be changed, not the balance"
     assert_equal true, JSON.parse(response.body)["exclude_from_net_worth"]
+  end
+
+  test "update renames, excludes from reports and disables an account" do
+    @user.api_keys.active.destroy_all
+    write_key = ApiKey.create!(user: @user, name: "Write", scopes: [ "read_write" ], source: "mobile", display_key: "write_#{SecureRandom.hex(8)}")
+    account = accounts(:depository)
+
+    patch "/api/v1/accounts/#{account.id}", params: { name: "Joint checking", exclude_from_reports: true, active: false }, headers: api_headers(write_key), as: :json
+
+    assert_response :success
+    account.reload
+    assert_equal "Joint checking", account.name
+    assert account.exclude_from_reports?
+    assert account.disabled?
+
+    patch "/api/v1/accounts/#{account.id}", params: { active: true }, headers: api_headers(write_key), as: :json
+    assert account.reload.active?
+  end
+
+  test "update rejects a blank name" do
+    @user.api_keys.active.destroy_all
+    write_key = ApiKey.create!(user: @user, name: "Write", scopes: [ "read_write" ], source: "mobile", display_key: "write_#{SecureRandom.hex(8)}")
+
+    patch "/api/v1/accounts/#{accounts(:depository).id}", params: { name: "" }, headers: api_headers(write_key), as: :json
+
+    assert_response :unprocessable_entity
+  end
+
+  test "sync starts a sync for the account" do
+    @user.api_keys.active.destroy_all
+    write_key = ApiKey.create!(user: @user, name: "Write", scopes: [ "read_write" ], source: "mobile", display_key: "write_#{SecureRandom.hex(8)}")
+    account = accounts(:depository)
+    Account.any_instance.expects(:sync_with_providers_later).once
+
+    post "/api/v1/accounts/#{account.id}/sync", headers: api_headers(write_key)
+
+    assert_response :accepted
+    assert_equal account.id, JSON.parse(response.body)["id"]
+  end
+
+  test "sync needs write scope" do
+    post "/api/v1/accounts/#{accounts(:depository).id}/sync", headers: api_headers(@api_key)
+    assert_response :forbidden
   end
 
   test "update needs write scope" do

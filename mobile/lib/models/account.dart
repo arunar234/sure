@@ -15,6 +15,15 @@ class Account {
 
   /// Listed, but left out of net worth (e.g. unvested RSUs).
   final bool excludeFromNetWorth;
+
+  // Account settings fields (from the API; not kept in the offline cache).
+  final bool excludeFromReports;
+  final bool linked;
+  final String? providerName;
+  final bool syncing;
+  final DateTime? lastSyncedAt;
+
+  bool get isActive => status == null || status == 'active';
   final String? institutionName;
   final String? institutionDomain;
   final DateTime? createdAt;
@@ -33,6 +42,11 @@ class Account {
     this.subtype,
     this.status,
     this.excludeFromNetWorth = false,
+    this.excludeFromReports = false,
+    this.linked = false,
+    this.providerName,
+    this.syncing = false,
+    this.lastSyncedAt,
     this.institutionName,
     this.institutionDomain,
     this.createdAt,
@@ -62,6 +76,11 @@ class Account {
       subtype: JsonParsing.parseString(json['subtype']),
       status: JsonParsing.parseString(json['status']),
       excludeFromNetWorth: json['exclude_from_net_worth'] == true || json['exclude_from_net_worth'] == 1,
+      excludeFromReports: json['exclude_from_reports'] == true,
+      linked: json['linked'] == true,
+      providerName: JsonParsing.parseString(json['provider_name']),
+      syncing: json['syncing'] == true,
+      lastSyncedAt: JsonParsing.parseDateTime(json['last_synced_at']),
       institutionName: JsonParsing.parseString(json['institution_name']),
       institutionDomain: JsonParsing.parseString(json['institution_domain']),
       createdAt: JsonParsing.parseDateTime(json['created_at']),

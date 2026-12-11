@@ -198,25 +198,7 @@ class AccountsController < ApplicationController
   end
 
   def sync
-    unless @account.syncing?
-      if @account.linked?
-        # Sync all provider items for this account
-        # Each provider item will trigger an account sync when complete
-        @account.account_providers.each do |account_provider|
-          item = account_provider.adapter&.item
-          next unless item && !item.syncing?
-
-          if item.is_a?(PlaidItem)
-            item.sync_later_with_provider_refresh
-          else
-            item.sync_later
-          end
-        end
-      else
-        # Manual accounts just need balance materialization
-        @account.sync_later
-      end
-    end
+    @account.sync_with_providers_later
 
     redirect_to account_path(@account)
   end

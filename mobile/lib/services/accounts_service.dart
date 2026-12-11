@@ -128,4 +128,80 @@ class AccountsService {
     if (response.statusCode != 200) return null;
     return Account.fromJson((jsonDecode(response.body) as Map).cast<String, dynamic>());
   }
+
+  /// Every account the user can see, including disabled ones, for the
+  /// account settings screen.
+  Future<List<Account>> getAccountsForSettings({required String accessToken}) async {
+    final accounts = <Account>[];
+    for (var page = 1; page <= maxPages; page++) {
+      final response = await _client
+          .get(
+            Uri.parse('${ApiConfig.baseUrl}/api/v1/accounts?page=$page&per_page=$maxPerPage&include_disabled=true'),
+            headers: ApiConfig.getAuthHeaders(accessToken),
+          )
+          .timeout(const Duration(seconds: 30));
+      if (response.statusCode != 200) throw AccountsApiException(response.statusCode);
+      final body = (jsonDecode(response.body) as Map).cast<String, dynamic>();
+      accounts.addAll((body['accounts'] as List? ?? const [])
+          .whereType<Map>()
+          .map((a) => Account.fromJson(a.cast<String, dynamic>())));
+      final totalPages = ((body['pagination'] as Map?)?['total_pages'] as num?)?.toInt() ?? 1;
+      if (page >= totalPages) break;
+    }
+    return accounts;
+  }
+
+  /// Changes account settings; only the given fields are sent.
+  Future<Account> updateAccount({
+    required String accessToken,
+    required String accountId,
+    String? name,
+    bool? excludeFromNetWorth,
+    bool? excludeFromReports,
+    bool? active,
+  }) async {
+    final response = await _client
+        .patch(
+          Uri.parse('${ApiConfig.baseUrl}/api/v1/accounts/$accountId'),
+          headers: {...ApiConfig.getAuthHeaders(accessToken), 'Content-Type': 'application/json'},
+          body: jsonEncode({
+            if (name != null) 'name': name,
+            if (excludeFromNetWorth != null) 'exclude_from_net_worth': excludeFromNetWorth,
+            if (excludeFromReports != null) 'exclude_from_reports': excludeFromReports,
+            if (active != null) 'active': active,
+          }),
+        )
+        .timeout(const Duration(seconds: 20));
+    if (response.statusCode != 200) throw AccountsApiException(response.statusCode, body: response.body);
+    return Account.fromJson((jsonDecode(response.body) as Map).cast<String, dynamic>());
+  }
+
+  /// Asks the server to pull this account from its bank now.
+  Future<void> syncAccount({required String accessToken, required String accountId}) async {
+    final response = await _client
+        .post(Uri.parse('${ApiConfig.baseUrl}/api/v1/accounts/$accountId/sync'),
+            headers: ApiConfig.getAuthHeaders(accessToken))
+        .timeout(const Duration(seconds: 20));
+    if (response.statusCode != 202 && response.statusCode != 200) {
+      throw AccountsApiException(response.statusCode, body: response.body);
+    }
+  }
+}
+
+class AccountsApiException implements Exception {
+  AccountsApiException(this.statusCode, {this.body});
+  final int statusCode;
+  final String? body;
+
+  /// The server's message, when it sent one.
+  String get message {
+    try {
+      final decoded = jsonDecode(body ?? '');
+      if (decoded is Map && decoded['message'] is String) return decoded['message'] as String;
+    } catch (_) {}
+    return statusCode == 403 ? "You can't change this account." : 'Server said $statusCode';
+  }
+
+  @override
+  String toString() => message;
 }
