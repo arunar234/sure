@@ -5,6 +5,8 @@ class Api::V1::AccountsController < Api::V1::BaseController
 
   # Ensure proper scope authorization for read access
   before_action :ensure_read_scope
+  before_action -> { authorize_scope!(:write) }, only: :update
+  before_action :reject_guest_writes!, only: :update
 
   def index
     @per_page = safe_per_page_param
@@ -51,6 +53,22 @@ class Api::V1::AccountsController < Api::V1::BaseController
       error: "internal_server_error",
       message: "An unexpected error occurred"
     }, status: :internal_server_error
+  end
+
+  # Only the per-account display preference that the mobile app edits:
+  # PATCH /api/v1/accounts/:id { "exclude_from_net_worth": true }
+  def update
+    return render(json: { error: "not_found", message: "Account not found" }, status: :not_found) unless valid_uuid?(params[:id])
+
+    @account = accounts_scope.find(params[:id])
+    unless @account.permission_for(current_resource_owner).in?([ :owner, :full_control ])
+      return render json: { error: "forbidden", message: "You can't change this account" }, status: :forbidden
+    end
+
+    @account.update!(params.permit(:exclude_from_net_worth))
+    render :show
+  rescue ActiveRecord::RecordNotFound
+    render json: { error: "not_found", message: "Account not found" }, status: :not_found
   end
 
   private

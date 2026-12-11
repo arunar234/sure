@@ -1242,5 +1242,15 @@
   "dashboardUpdatedHoursAgo": "{hours, plural, =1{Updated 1 hour ago} other{Updated {hours} hours ago}}",
   "@dashboardUpdatedHoursAgo": {"description": "Dashboard freshness line.", "placeholders": {"hours": {"type": "int"}}},
   "accountNotInNetWorth": "Not in net worth",
-  "@accountNotInNetWorth": {"description": "Label on an account excluded from net worth."}
+  "@accountNotInNetWorth": {"description": "Label on an account excluded from net worth."},
+  "accountExcludeFromNetWorth": "Exclude from net worth",
+  "@accountExcludeFromNetWorth": {"description": "Account page net worth menu."},
+  "accountIncludeInNetWorth": "Include in net worth",
+  "@accountIncludeInNetWorth": {"description": "Account page net worth menu."},
+  "accountExcludedFromNetWorth": "Not counted in net worth anymore",
+  "@accountExcludedFromNetWorth": {"description": "Account page net worth menu."},
+  "accountIncludedInNetWorth": "Counted in net worth again",
+  "@accountIncludedInNetWorth": {"description": "Account page net worth menu."},
+  "accountNetWorthChangeFailed": "Couldn't change this. Check your connection and try again.",
+  "@accountNetWorthChangeFailed": {"description": "Account page net worth menu."}
 }

@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 import '../models/account.dart';
 import '../models/transaction.dart';
 import '../models/offline_transaction.dart';
+import '../providers/accounts_provider.dart';
 import '../providers/auth_provider.dart';
 import '../providers/categories_provider.dart';
 import '../providers/transactions_provider.dart';
@@ -134,6 +135,38 @@ class _TransactionsListScreenState extends State<TransactionsListScreen> {
       accountId: widget.account.id,
       forceSync: true,
     );
+  }
+
+  /// The account as the list currently has it, so the menu reflects a change
+  /// made here without leaving the page.
+  Account get _currentAccount {
+    final accounts = context.read<AccountsProvider>().accounts;
+    return accounts.firstWhere((a) => a.id == widget.account.id, orElse: () => widget.account);
+  }
+
+  Future<void> _toggleNetWorth() async {
+    final l = AppLocalizations.of(context);
+    final messenger = ScaffoldMessenger.of(context);
+    final accountsProvider = context.read<AccountsProvider>();
+    final account = _currentAccount;
+    final token = await context.read<AuthProvider>().getValidAccessToken();
+    if (token == null) return;
+
+    final exclude = !account.excludeFromNetWorth;
+    final ok = await accountsProvider.setExcludeFromNetWorth(
+      accessToken: token,
+      account: account,
+      exclude: exclude,
+    );
+    messenger.showSnackBar(SnackBar(
+      content: Text(!ok
+          ? l.accountNetWorthChangeFailed
+          : exclude
+              ? l.accountExcludedFromNetWorth
+              : l.accountIncludedInNetWorth),
+    ));
+    // Net worth totals come from the server; refresh them too.
+    if (ok) await accountsProvider.fetchAccounts(accessToken: token, forceSync: true);
   }
 
   void _toggleSelectionMode() {
@@ -384,6 +417,18 @@ class _TransactionsListScreenState extends State<TransactionsListScreen> {
           IconButton(
             icon: Icon(_isSelectionMode ? Icons.close : Icons.checklist),
             onPressed: _toggleSelectionMode,
+          ),
+          PopupMenuButton<String>(
+            onSelected: (_) => _toggleNetWorth(),
+            itemBuilder: (context) {
+              final excluded = _currentAccount.excludeFromNetWorth;
+              return [
+                PopupMenuItem(
+                  value: 'net_worth',
+                  child: Text(excluded ? l.accountIncludeInNetWorth : l.accountExcludeFromNetWorth),
+                ),
+              ];
+            },
           ),
         ],
       ),

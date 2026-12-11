@@ -1359,4 +1359,20 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get accountNotInNetWorth => 'Not in net worth';
+
+  @override
+  String get accountExcludeFromNetWorth => 'Exclude from net worth';
+
+  @override
+  String get accountIncludeInNetWorth => 'Include in net worth';
+
+  @override
+  String get accountExcludedFromNetWorth => 'Not counted in net worth anymore';
+
+  @override
+  String get accountIncludedInNetWorth => 'Counted in net worth again';
+
+  @override
+  String get accountNetWorthChangeFailed =>
+      'Couldn\'t change this. Check your connection and try again.';
 }

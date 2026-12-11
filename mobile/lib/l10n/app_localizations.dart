@@ -2431,6 +2431,36 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Not in net worth'**
   String get accountNotInNetWorth;
+
+  /// Account page net worth menu.
+  ///
+  /// In en, this message translates to:
+  /// **'Exclude from net worth'**
+  String get accountExcludeFromNetWorth;
+
+  /// Account page net worth menu.
+  ///
+  /// In en, this message translates to:
+  /// **'Include in net worth'**
+  String get accountIncludeInNetWorth;
+
+  /// Account page net worth menu.
+  ///
+  /// In en, this message translates to:
+  /// **'Not counted in net worth anymore'**
+  String get accountExcludedFromNetWorth;
+
+  /// Account page net worth menu.
+  ///
+  /// In en, this message translates to:
+  /// **'Counted in net worth again'**
+  String get accountIncludedInNetWorth;
+
+  /// Account page net worth menu.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t change this. Check your connection and try again.'**
+  String get accountNetWorthChangeFailed;
 }
 
 class _AppLocalizationsDelegate

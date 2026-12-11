@@ -304,6 +304,36 @@ class Api::V1::AccountsControllerTest < ActionDispatch::IntegrationTest
     assert_equal account_names.sort, account_names
   end
 
+  test "update excludes an account from net worth with a write key" do
+    @user.api_keys.active.destroy_all
+    write_key = ApiKey.create!(user: @user, name: "Write", scopes: [ "read_write" ], source: "mobile", display_key: "write_#{SecureRandom.hex(8)}")
+    account = accounts(:depository)
+
+    patch "/api/v1/accounts/#{account.id}", params: { exclude_from_net_worth: true, name: "ignored" }, headers: api_headers(write_key), as: :json
+
+    assert_response :success
+    assert account.reload.exclude_from_net_worth?
+    assert_not_equal "ignored", account.name
+    assert_equal true, JSON.parse(response.body)["exclude_from_net_worth"]
+  end
+
+  test "update needs write scope" do
+    patch "/api/v1/accounts/#{accounts(:depository).id}", params: { exclude_from_net_worth: true }, headers: api_headers(@api_key), as: :json
+
+    assert_response :forbidden
+    assert_not accounts(:depository).reload.exclude_from_net_worth?
+  end
+
+  test "update cannot reach another family's account" do
+    @user.api_keys.active.destroy_all
+    write_key = ApiKey.create!(user: @user, name: "Write", scopes: [ "read_write" ], source: "mobile", display_key: "write_#{SecureRandom.hex(8)}")
+    other = families(:empty).accounts.create!(name: "Other", balance: 1, currency: "USD", accountable: Depository.new)
+
+    patch "/api/v1/accounts/#{other.id}", params: { exclude_from_net_worth: true }, headers: api_headers(write_key), as: :json
+
+    assert_response :not_found
+  end
+
   private
 
     def api_headers(api_key)

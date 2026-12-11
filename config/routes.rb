@@ -842,7 +842,7 @@ Rails.application.routes.draw do
         post :captures
         post :reparse
       end
-      resources :accounts, only: [ :index, :show ]
+      resources :accounts, only: [ :index, :show, :update ]
       resources :account_statements, only: [ :index, :show, :create ]
       resources :balances, only: [ :index, :show ]
       resources :budgets, only: [ :index, :show ]

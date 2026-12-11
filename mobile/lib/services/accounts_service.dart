@@ -110,4 +110,22 @@ class AccountsService {
       };
     }
   }
+
+  /// Turns an account's "exclude from net worth" preference on or off and
+  /// returns the updated account, or null if the server refused.
+  Future<Account?> setExcludeFromNetWorth({
+    required String accessToken,
+    required String accountId,
+    required bool exclude,
+  }) async {
+    final response = await _client
+        .patch(
+          Uri.parse('${ApiConfig.baseUrl}/api/v1/accounts/$accountId'),
+          headers: {...ApiConfig.getAuthHeaders(accessToken), 'Content-Type': 'application/json'},
+          body: jsonEncode({'exclude_from_net_worth': exclude}),
+        )
+        .timeout(const Duration(seconds: 20));
+    if (response.statusCode != 200) return null;
+    return Account.fromJson((jsonDecode(response.body) as Map).cast<String, dynamic>());
+  }
 }

@@ -34,6 +34,30 @@ class AccountsProvider with ChangeNotifier {
   bool _isRefreshing = false;
 
   List<Account> get accounts => _accounts;
+
+  /// Saves the account's exclude-from-net-worth preference on the server and
+  /// updates the list and cache. Returns false if it could not be saved.
+  Future<bool> setExcludeFromNetWorth({
+    required String accessToken,
+    required Account account,
+    required bool exclude,
+  }) async {
+    try {
+      final updated = await _accountsService.setExcludeFromNetWorth(
+        accessToken: accessToken,
+        accountId: account.id,
+        exclude: exclude,
+      );
+      if (updated == null) return false;
+      _accounts = [for (final a in _accounts) a.id == updated.id ? updated : a];
+      await _offlineStorage.saveAccounts(_accounts);
+      notifyListeners();
+      return true;
+    } catch (e) {
+      _log.warning('AccountsProvider', 'setExcludeFromNetWorth failed: ${e.runtimeType}');
+      return false;
+    }
+  }
   DateTime? get lastUpdated => _lastUpdated;
   bool get isRefreshing => _isRefreshing;
   bool get isLoading => _isLoading;
