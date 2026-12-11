@@ -17,6 +17,7 @@ class PlaidAccount::Processor
   # Processing the account is the first step and if it fails, we halt the entire processor
   # Each subsequent step can fail independently, but we continue processing the rest of the steps
   def process
+    refresh_market_prices
     process_account!
     process_transactions
     process_investments
@@ -26,6 +27,22 @@ class PlaidAccount::Processor
   private
     def family
       plaid_account.plaid_item.family
+    end
+
+    # Fetch the latest market prices for an investment account's securities
+    # before pricing its holdings and balance, so a sync shows prices from now
+    # rather than from the previous sync. Best effort: Plaid's prices remain.
+    def refresh_market_prices
+      return unless plaid_account.plaid_type == "investment"
+
+      # Looked up separately: loading plaid_account's own association here
+      # would leave it holding a copy older than what process_account! saves.
+      account = AccountProvider.find_by(provider: plaid_account)&.account || family.accounts.find_by(plaid_account_id: plaid_account.id)
+      return unless account
+
+      Account::MarketDataImporter.new(account).import_security_prices
+    rescue => e
+      Rails.logger.warn("PlaidAccount::Processor market price refresh failed for #{plaid_account.id}: #{e.class}: #{e.message}")
     end
 
     # Shared securities reader and resolver

@@ -5,6 +5,36 @@ class PlaidAccount::ProcessorTest < ActiveSupport::TestCase
     @plaid_account = plaid_accounts(:one)
   end
 
+  test "an investment account's market prices are fetched before its holdings are priced" do
+    plaid_account = plaid_accounts(:one)
+    plaid_account.update!(plaid_type: "investment")
+    account = plaid_account.current_account
+    skip "fixture has no linked account" unless account&.persisted?
+
+    sequence = sequence("pricing")
+    Account::MarketDataImporter.any_instance.expects(:import_security_prices).in_sequence(sequence)
+    PlaidAccount::Processor.any_instance.expects(:process_account!).in_sequence(sequence)
+    PlaidAccount::Processor.any_instance.stubs(:process_transactions)
+    PlaidAccount::Processor.any_instance.stubs(:process_investments)
+    PlaidAccount::Processor.any_instance.stubs(:process_liabilities)
+
+    PlaidAccount::Processor.new(plaid_account).process
+  end
+
+  test "a failed market price fetch doesn't stop the sync" do
+    plaid_account = plaid_accounts(:one)
+    plaid_account.update!(plaid_type: "investment")
+    skip "fixture has no linked account" unless plaid_account.current_account&.persisted?
+
+    Account::MarketDataImporter.any_instance.stubs(:import_security_prices).raises(StandardError, "rate limited")
+    PlaidAccount::Processor.any_instance.expects(:process_account!)
+    PlaidAccount::Processor.any_instance.stubs(:process_transactions)
+    PlaidAccount::Processor.any_instance.stubs(:process_investments)
+    PlaidAccount::Processor.any_instance.stubs(:process_liabilities)
+
+    PlaidAccount::Processor.new(plaid_account).process
+  end
+
   test "processes new account and assigns attributes" do
     Account.destroy_all # Clear out internal accounts so we start fresh
 
