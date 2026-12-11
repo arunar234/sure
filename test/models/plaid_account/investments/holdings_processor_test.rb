@@ -41,6 +41,30 @@ class PlaidAccount::Investments::HoldingsProcessorTest < ActiveSupport::TestCase
     assert_equal "provider", holding.cost_basis_source
   end
 
+  test "Plaid's cost basis replaces a calculated one but not a manual one" do
+    account = @plaid_account.current_account
+    provider = AccountProvider.create!(account: account, provider: @plaid_account)
+    calculated = account.holdings.create!(security: securities(:aapl), date: Date.current, qty: 10, price: 100, amount: 1000, currency: "USD",
+                                          cost_basis: 150, cost_basis_source: "calculated", account_provider_id: provider.id)
+    manual = account.holdings.create!(security: securities(:msft), date: Date.current, qty: 10, price: 100, amount: 1000, currency: "USD",
+                                      cost_basis: 90, cost_basis_source: "manual", account_provider_id: provider.id)
+    @plaid_account.update!(raw_holdings_payload: {
+      securities: [],
+      holdings: [
+        { "security_id" => "a", "quantity" => 10, "institution_price" => 100, "cost_basis" => 800, "iso_currency_code" => "USD", "institution_price_as_of" => Date.current },
+        { "security_id" => "m", "quantity" => 10, "institution_price" => 100, "cost_basis" => 700, "iso_currency_code" => "USD", "institution_price_as_of" => Date.current }
+      ]
+    })
+    @security_resolver.stubs(:resolve).with(plaid_security_id: "a").returns(OpenStruct.new(security: securities(:aapl), cash_equivalent?: false, brokerage_cash?: false))
+    @security_resolver.stubs(:resolve).with(plaid_security_id: "m").returns(OpenStruct.new(security: securities(:msft), cash_equivalent?: false, brokerage_cash?: false))
+
+    PlaidAccount::Investments::HoldingsProcessor.new(@plaid_account, security_resolver: @security_resolver).process
+
+    assert_equal 80, calculated.reload.cost_basis
+    assert_equal "provider", calculated.cost_basis_source
+    assert_equal 90, manual.reload.cost_basis, "a cost you entered yourself stays"
+  end
+
   test "stores a holding at Plaid's newer close price when the institution price is behind" do
     @plaid_account.update!(raw_holdings_payload: {
       securities: [ { "security_id" => "123", "close_price" => 95, "close_price_as_of" => Date.current, "iso_currency_code" => "USD" } ],

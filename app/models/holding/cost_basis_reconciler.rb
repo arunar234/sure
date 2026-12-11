@@ -13,7 +13,10 @@ class Holding::CostBasisReconciler
   # @param incoming_cost_basis [BigDecimal, nil] The incoming cost_basis value
   # @param incoming_source [String] The source of incoming data ('calculated', 'provider')
   # @return [Hash] { cost_basis: value, cost_basis_source: source, should_update: boolean }
-  def self.reconcile(existing_holding:, incoming_cost_basis:, incoming_source:)
+  # `authoritative`: the provider holds the full lot history (a brokerage via
+  # Plaid), so its figure replaces a calculated one, which only sees the trades
+  # the provider returned. Manual and locked figures still win.
+  def self.reconcile(existing_holding:, incoming_cost_basis:, incoming_source:, authoritative: false)
     # Treat zero cost_basis from provider as unknown
     if incoming_source == "provider" && (incoming_cost_basis.nil? || incoming_cost_basis.zero?)
       incoming_cost_basis = nil
@@ -35,6 +38,10 @@ class Holding::CostBasisReconciler
         cost_basis_source: existing_holding.cost_basis_source,
         should_update: false
       }
+    end
+
+    if authoritative && incoming_cost_basis.present? && existing_holding.cost_basis_source == "calculated"
+      return { cost_basis: incoming_cost_basis, cost_basis_source: incoming_source, should_update: true }
     end
 
     # Check priority - can the incoming source replace the existing?

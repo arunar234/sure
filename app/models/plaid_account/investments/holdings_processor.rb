@@ -43,6 +43,8 @@ class PlaidAccount::Investments::HoldingsProcessor
         quantity: quantity_bd,
         amount: amount_bd,
         cost_basis: cost_per_share,
+        # The brokerage has every lot; Plaid's trade history covers 2 years.
+        authoritative_cost_basis: true,
         currency: plaid_holding["iso_currency_code"] || account.currency,
         date: holding_date,
         price: price_bd,

@@ -438,7 +438,7 @@ class Account::ProviderImportAdapter
   # @param account_provider_id [String, nil] The AccountProvider ID that owns this holding (optional)
   # @param delete_future_holdings [Boolean] Whether to delete holdings after this date (default: false)
   # @return [Holding] The created or updated holding
-  def import_holding(security:, quantity:, amount:, currency:, date:, price: nil, cost_basis: nil, external_id: nil, source:, account_provider_id: nil, delete_future_holdings: false)
+  def import_holding(security:, quantity:, amount:, currency:, date:, price: nil, cost_basis: nil, external_id: nil, source:, account_provider_id: nil, delete_future_holdings: false, authoritative_cost_basis: false)
     raise ArgumentError, "security is required" if security.nil?
     raise ArgumentError, "source is required" if source.blank?
 
@@ -545,7 +545,8 @@ class Account::ProviderImportAdapter
       reconciled = Holding::CostBasisReconciler.reconcile(
         existing_holding: holding.persisted? ? holding : nil,
         incoming_cost_basis: cost_basis,
-        incoming_source: "provider"
+        incoming_source: "provider",
+        authoritative: authoritative_cost_basis
       )
 
       # Build base attributes
