@@ -32,6 +32,31 @@ class Provider::PlaidTest < ActiveSupport::TestCase
     end
   end
 
+  test "retries without a redirect URI the dashboard hasn't registered" do
+    unregistered = Plaid::ApiError.new(
+      code: 400,
+      response_body: { error_code: "INVALID_FIELD", error_message: "OAuth redirect URI must be configured in the developer dashboard." }.to_json
+    )
+    with_uri = mock
+    without_uri = mock
+    Plaid::LinkTokenCreateRequest.expects(:new).with { |params| params[:redirect_uri] == @redirect_url }.returns(with_uri)
+    Plaid::LinkTokenCreateRequest.expects(:new).with { |params| !params.key?(:redirect_uri) }.returns(without_uri)
+    @plaid.client.expects(:link_token_create).with(with_uri).raises(unregistered)
+    @plaid.client.expects(:link_token_create).with(without_uri).returns("response")
+
+    assert_equal "response", @plaid.get_link_token(user_id: "u", webhooks_url: "https://example.com/webhooks", redirect_url: @redirect_url, access_token: "access")
+  end
+
+  test "raises other link token errors" do
+    other = Plaid::ApiError.new(code: 400, response_body: { error_code: "INVALID_FIELD", error_message: "client_name is invalid" }.to_json)
+    Plaid::LinkTokenCreateRequest.expects(:new).once.returns(mock)
+    @plaid.client.expects(:link_token_create).once.raises(other)
+
+    assert_raises(Plaid::ApiError) do
+      @plaid.get_link_token(user_id: "u", webhooks_url: "https://example.com/webhooks", redirect_url: @redirect_url, access_token: "access")
+    end
+  end
+
   test "requests liability products only for liability account types" do
     request = mock
     Plaid::LinkTokenCreateRequest.expects(:new).with do |params|

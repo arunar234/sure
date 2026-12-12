@@ -65,9 +65,16 @@ class Provider::Plaid
       request_params[:additional_consented_products] = get_additional_consented_products(accountable_type)
     end
 
-    request = Plaid::LinkTokenCreateRequest.new(request_params)
+    begin
+      client.link_token_create(Plaid::LinkTokenCreateRequest.new(request_params))
+    rescue Plaid::ApiError => e
+      raise unless request_params[:redirect_uri].present? && unregistered_redirect_uri?(e)
 
-    client.link_token_create(request)
+      # Without a registered redirect URI, web Link still completes OAuth
+      # banks in a pop-up, so retry without one rather than fail outright.
+      Rails.logger.warn("Plaid redirect URI #{request_params[:redirect_uri]} isn't registered; creating the link token without it")
+      client.link_token_create(Plaid::LinkTokenCreateRequest.new(request_params.except(:redirect_uri)))
+    end
   end
 
   def exchange_public_token(token)
@@ -154,6 +161,14 @@ class Provider::Plaid
   end
 
   private
+
+    def unregistered_redirect_uri?(error)
+      body = JSON.parse(error.response_body.to_s)
+      body["error_code"] == "INVALID_FIELD" && body["error_message"].to_s.match?(/redirect uri/i)
+    rescue JSON::ParserError
+      false
+    end
+
     TransactionSyncResponse = Struct.new :added, :modified, :removed, :cursor, keyword_init: true
     InvestmentsResponse = Struct.new :holdings, :transactions, :securities, keyword_init: true
 
