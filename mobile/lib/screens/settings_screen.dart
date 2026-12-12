@@ -16,6 +16,9 @@ import '../services/preferences_service.dart';
 import '../services/user_service.dart';
 import 'log_viewer_screen.dart';
 import 'manage/bank_sync_screen.dart';
+import 'manage/categories_screen.dart';
+import 'manage/merchants_screen.dart';
+import 'manage/rules_screen.dart';
 import 'manage/manage_accounts_screen.dart';
 import '../models/custom_proxy_header.dart';
 import '../services/api_config.dart';
@@ -650,6 +653,33 @@ class _SettingsScreenState extends State<SettingsScreen> {
             subtitle: const Text('Connections, status, how often they sync'),
             trailing: const Icon(Icons.chevron_right),
             onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const BankSyncScreen())),
+          ),
+          ListTile(
+            leading: const Icon(Icons.category_outlined),
+            title: const Text('Categories'),
+            subtitle: const Text('Add, rename, recolor, merge'),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const CategoriesScreen())),
+          ),
+          ListTile(
+            leading: const Icon(Icons.sell_outlined),
+            title: const Text('Tags'),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const TagsScreen())),
+          ),
+          ListTile(
+            leading: const Icon(Icons.storefront_outlined),
+            title: const Text('Merchants'),
+            subtitle: const Text('Rename, set websites, merge duplicates'),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const MerchantsScreen())),
+          ),
+          ListTile(
+            leading: const Icon(Icons.rule),
+            title: const Text('Rules'),
+            subtitle: const Text('Auto-categorize transactions as they sync'),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const RulesScreen())),
           ),
           const Divider(),
 
