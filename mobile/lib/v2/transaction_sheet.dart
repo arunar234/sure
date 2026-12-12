@@ -2,8 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 
+import '../models/account.dart';
+import '../providers/accounts_provider.dart';
 import '../providers/auth_provider.dart';
 import '../providers/privacy_provider.dart';
+import 'account_screen.dart';
 import 'api.dart';
 import 'ui.dart';
 
@@ -122,6 +125,12 @@ class _TransactionSheetState extends State<_TransactionSheet> {
             ]),
           ),
         );
+    Account? account;
+    try {
+      account = context.read<AccountsProvider>().accounts.where((a) => a.id == t.accountId).firstOrNull;
+    } on ProviderNotFoundException {
+      account = null;
+    }
     final groupColor = Theme.of(context).brightness == Brightness.dark ? const Color(0xFF2C2C2E) : const Color(0xFFF2F2F7);
 
     return SafeArea(
@@ -139,7 +148,7 @@ class _TransactionSheetState extends State<_TransactionSheet> {
           const SizedBox(height: 4),
           Text(V2.money(t.amount, currency: t.currency, hidden: hidden, signed: true),
               style: TextStyle(fontSize: 36, fontWeight: FontWeight.w700, fontFeatures: V2.tabular, color: income ? V2.green(context) : null)),
-          Text([DateFormat.yMMMd().format(t.date), if (t.accountName != null) t.accountName!, t.pending ? 'Pending' : 'Posted'].join(' · '),
+          Text([DateFormat.yMMMd().format(t.date), t.pending ? 'Pending' : 'Posted'].join(' · '),
               textAlign: TextAlign.center, style: TextStyle(color: V2.subtle(context))),
           const SizedBox(height: 18),
           Material(
@@ -160,6 +169,26 @@ class _TransactionSheetState extends State<_TransactionSheet> {
                 ),
                 onTap: _saving ? null : _pickCategory,
               ),
+              if (account != null || t.accountName != null) ...[
+                Divider(height: 0.5, thickness: 0.5, color: V2.separator(context)),
+                row(
+                  'Account',
+                  Flexible(
+                    flex: 3,
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
+                      Text(account?.name ?? t.accountName!, maxLines: 1, overflow: TextOverflow.ellipsis, textAlign: TextAlign.right),
+                      if (account != null && _bankLine(account).isNotEmpty)
+                        Text(_bankLine(account), maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13, color: V2.subtle(context))),
+                    ]),
+                  ),
+                  onTap: account == null
+                      ? null
+                      : () {
+                          Navigator.pop(context);
+                          Navigator.push(context, MaterialPageRoute(builder: (_) => V2AccountScreen(account: account!)));
+                        },
+                ),
+              ],
               Divider(height: 0.5, thickness: 0.5, color: V2.separator(context)),
               row('Note', Flexible(flex: 2, child: Align(alignment: Alignment.centerRight, child: Text(_notes?.isNotEmpty == true ? _notes! : 'Add', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: V2.subtle(context))))), onTap: _saving ? null : _editNote),
               if (t.merchantName != null && t.merchantName != t.name) ...[
@@ -232,3 +261,9 @@ class _CategoryPickerState extends State<_CategoryPicker> {
     );
   }
 }
+
+/// "Wealthfront ••4624": the bank and the account's last digits.
+String _bankLine(Account a) => [
+      if (a.institutionName != null && a.institutionName!.isNotEmpty) a.institutionName!,
+      if (a.mask != null && a.mask!.isNotEmpty) '••${a.mask}',
+    ].join(' ');

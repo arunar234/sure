@@ -5,9 +5,12 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:provider/provider.dart';
+import 'package:sure_mobile/models/account.dart';
+import 'package:sure_mobile/providers/accounts_provider.dart';
 import 'package:sure_mobile/providers/privacy_provider.dart';
 import 'package:sure_mobile/theme/sure_theme.dart';
 import 'package:sure_mobile/v2/api.dart';
+import 'package:sure_mobile/v2/transaction_sheet.dart';
 import 'package:sure_mobile/v2/transfer_review_screen.dart';
 import 'package:sure_mobile/v2/ui.dart';
 
@@ -70,4 +73,33 @@ void main() {
     expect(find.text('Checking → Savings'), findsNothing);
     expect(find.text('All caught up.'), findsOneWidget);
   });
+
+  testWidgets('the transaction sheet names the account and its bank', (tester) async {
+    final accounts = _FakeAccounts([
+      Account.fromJson({'id': 'wf', 'name': 'Individual Cash Account', 'balance': r'$1', 'currency': 'USD', 'account_type': 'depository',
+        'institution_name': 'Wealthfront', 'mask': '4624'}),
+    ]);
+    final t = FeedTransaction.fromJson({'id': '1', 'date': '2026-12-11', 'name': 'Amazon - Payments Deposit', 'signed_amount_cents': 17224,
+      'currency': 'USD', 'account': {'id': 'wf', 'name': 'Individual Cash Account'}, 'merchant': {'name': 'Amazon'}});
+    await tester.pumpWidget(MultiProvider(
+      providers: [
+        ChangeNotifierProvider(create: (_) => PrivacyProvider(initialHidden: false)),
+        ChangeNotifierProvider<AccountsProvider>.value(value: accounts),
+      ],
+      child: MaterialApp(theme: SureTheme.dark, home: Builder(builder: (context) => Scaffold(body: TextButton(onPressed: () => showTransactionSheet(context, t), child: const Text('open'))))),
+    ));
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Account'), findsOneWidget);
+    expect(find.text('Individual Cash Account'), findsOneWidget);
+    expect(find.text('Wealthfront ••4624'), findsOneWidget);
+  });
+}
+
+class _FakeAccounts extends AccountsProvider {
+  _FakeAccounts(this._list);
+  final List<Account> _list;
+  @override
+  List<Account> get accounts => _list;
 }
