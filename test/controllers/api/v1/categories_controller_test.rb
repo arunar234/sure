@@ -301,6 +301,89 @@ class Api::V1::CategoriesControllerTest < ActionDispatch::IntegrationTest
     assert body["message"].present?
   end
 
+
+  # Write action tests
+
+  test "update changes a category's name and color" do
+    patch "/api/v1/categories/#{@category.id}",
+      params: { category: { name: "Dining", color: "#123456" } },
+      headers: api_headers(read_write_api_key)
+
+    assert_response :success
+    assert_equal "Dining", JSON.parse(response.body)["name"]
+    assert_equal "#123456", @category.reload.color
+  end
+
+  test "update rejects a read-only key" do
+    patch "/api/v1/categories/#{@category.id}",
+      params: { category: { name: "Dining" } },
+      headers: api_headers(read_only_api_key)
+
+    assert_response :forbidden
+    assert_equal "Food & Drink", @category.reload.name
+  end
+
+  test "update rejects a category as its own parent" do
+    patch "/api/v1/categories/#{@category.id}",
+      params: { category: { parent_id: @category.id } },
+      headers: api_headers(read_write_api_key)
+
+    assert_response :unprocessable_entity
+  end
+
+  test "update cannot reach another family's category" do
+    other = families(:empty).categories.create!(name: "Other", color: "#000000")
+
+    patch "/api/v1/categories/#{other.id}",
+      params: { category: { name: "Hacked" } },
+      headers: api_headers(read_write_api_key)
+
+    assert_response :not_found
+    assert_equal "Other", other.reload.name
+  end
+
+  test "destroy moves transactions to the replacement category" do
+    transaction = transactions(:one)
+    transaction.update!(category: categories(:one))
+
+    delete "/api/v1/categories/#{categories(:one).id}",
+      params: { replacement_id: categories(:income).id },
+      headers: api_headers(read_write_api_key)
+
+    assert_response :no_content
+    assert_not Category.exists?(categories(:one).id)
+    assert_equal categories(:income), transaction.reload.category
+  end
+
+  test "destroy rejects a replacement from another family" do
+    other = families(:empty).categories.create!(name: "Other", color: "#000000")
+
+    delete "/api/v1/categories/#{categories(:one).id}",
+      params: { replacement_id: other.id },
+      headers: api_headers(read_write_api_key)
+
+    assert_response :unprocessable_entity
+    assert Category.exists?(categories(:one).id)
+  end
+
+  test "merge moves sources into the target" do
+    post "/api/v1/categories/merge",
+      params: { target_id: categories(:income).id, source_ids: [ categories(:one).id ] },
+      headers: api_headers(read_write_api_key)
+
+    assert_response :success
+    assert_equal 1, JSON.parse(response.body)["merged_count"]
+    assert_not Category.exists?(categories(:one).id)
+  end
+
+  test "merge rejects the target as a source" do
+    post "/api/v1/categories/merge",
+      params: { target_id: categories(:one).id, source_ids: [ categories(:one).id ] },
+      headers: api_headers(read_write_api_key)
+
+    assert_response :unprocessable_entity
+  end
+
   private
 
     def read_write_api_key

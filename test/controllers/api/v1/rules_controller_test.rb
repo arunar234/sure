@@ -156,6 +156,112 @@ class Api::V1::RulesControllerTest < ActionDispatch::IntegrationTest
     assert_equal "record_not_found", json_response["error"]
   end
 
+
+  # Write action tests
+
+  test "should create a rule" do
+    category = categories(:food_and_drink)
+
+    assert_difference "@family.rules.count", 1 do
+      post api_v1_rules_url,
+        params: {
+          rule: {
+            name: "Groceries",
+            active: true,
+            conditions: [ { condition_type: "transaction_name", operator: "like", value: "market" } ],
+            actions: [ { action_type: "set_transaction_category", value: category.id } ]
+          }
+        },
+        headers: api_headers(read_write_key),
+        as: :json
+    end
+
+    assert_response :created
+    body = JSON.parse(response.body)["data"]
+    assert_equal "transaction", body["resource_type"]
+    assert_equal "market", body["conditions"].first["value"]
+    assert_equal category.id, body["actions"].first["value"]
+  end
+
+  test "should reject a rule without actions" do
+    post api_v1_rules_url,
+      params: { rule: { conditions: [ { condition_type: "transaction_name", operator: "like", value: "x" } ], actions: [] } },
+      headers: api_headers(read_write_key),
+      as: :json
+
+    assert_response :unprocessable_entity
+  end
+
+  test "should require write scope to create a rule" do
+    post api_v1_rules_url,
+      params: { rule: { actions: [ { action_type: "exclude_transaction" } ] } },
+      headers: api_headers(@api_key),
+      as: :json
+
+    assert_response :forbidden
+  end
+
+  test "should replace conditions and actions on update" do
+    patch api_v1_rule_url(@rule),
+      params: {
+        rule: {
+          name: "Tea cleanup",
+          conditions: [ { condition_type: "transaction_name", operator: "like", value: "tea" } ],
+          actions: [ { action_type: "set_transaction_name", value: "Tea" } ]
+        }
+      },
+      headers: api_headers(read_write_key),
+      as: :json
+
+    assert_response :success
+    @rule.reload
+    assert_equal "Tea cleanup", @rule.name
+    assert_equal [ "tea" ], @rule.conditions.map(&:value)
+    assert_equal [ "Tea" ], @rule.actions.map(&:value)
+  end
+
+  test "should keep conditions when update omits them" do
+    patch api_v1_rule_url(@rule),
+      params: { rule: { active: false } },
+      headers: api_headers(read_write_key),
+      as: :json
+
+    assert_response :success
+    assert_not @rule.reload.active
+    assert_equal [ "coffee" ], @rule.conditions.map(&:value)
+  end
+
+  test "should destroy a rule" do
+    delete api_v1_rule_url(@rule), headers: api_headers(read_write_key)
+
+    assert_response :no_content
+    assert_not Rule.exists?(@rule.id)
+  end
+
+  test "should apply a rule" do
+    @rule.update!(active: false)
+
+    assert_enqueued_with(job: RuleJob) do
+      post apply_api_v1_rule_url(@rule), headers: api_headers(read_write_key)
+    end
+
+    assert_response :accepted
+    assert @rule.reload.active
+  end
+
+  test "should not update another family's rule" do
+    other_rule = families(:empty).rules.build(resource_type: "transaction")
+    other_rule.actions.build(action_type: "exclude_transaction")
+    other_rule.save!
+
+    patch api_v1_rule_url(other_rule),
+      params: { rule: { name: "Hacked" } },
+      headers: api_headers(read_write_key),
+      as: :json
+
+    assert_response :not_found
+  end
+
   private
 
     def api_key_without_read_scope
@@ -168,6 +274,16 @@ class Api::V1::RulesControllerTest < ActionDispatch::IntegrationTest
         display_key: "test_no_read_#{SecureRandom.hex(8)}",
         source: "mobile"
       ).tap { |api_key| api_key.save!(validate: false) }
+    end
+
+    def read_write_key
+      @read_write_key ||= ApiKey.create!(
+        user: @user,
+        name: "Test Write Key",
+        scopes: [ "read_write" ],
+        source: "mobile",
+        display_key: "test_write_#{SecureRandom.hex(8)}"
+      )
     end
 
     def api_headers(api_key)

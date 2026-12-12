@@ -849,9 +849,15 @@ Rails.application.routes.draw do
       resources :balances, only: [ :index, :show ]
       resources :budgets, only: [ :index, :show ]
       resources :budget_categories, only: [ :index, :show ]
-      resources :categories, only: [ :index, :show, :create ]
-      resources :merchants, only: [ :index, :show, :create ]
-      resources :rules, only: [ :index, :show ]
+      resources :categories, only: [ :index, :show, :create, :update, :destroy ] do
+        post :merge, on: :collection
+      end
+      resources :merchants, only: [ :index, :show, :create, :update, :destroy ] do
+        post :merge, on: :collection
+      end
+      resources :rules, only: [ :index, :show, :create, :update, :destroy ] do
+        post :apply, on: :member
+      end
       resources :rule_runs, only: [ :index, :show ]
       resources :securities, only: [ :index, :show ]
       resources :security_prices, only: [ :index, :show, :create ]

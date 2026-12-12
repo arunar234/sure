@@ -184,6 +184,83 @@ class Api::V1::MerchantsControllerTest < ActionDispatch::IntegrationTest
     assert_equal "invalid_file_type", body["error"]
   end
 
+
+  # Write action tests
+
+  test "update renames a family merchant" do
+    merchant = merchants(:netflix)
+
+    patch "/api/v1/merchants/#{merchant.id}",
+      params: { merchant: { name: "Netflix Inc", website_url: "netflix.com" } },
+      headers: api_headers(read_write_api_key)
+
+    assert_response :success
+    body = JSON.parse(response.body)
+    assert_equal "Netflix Inc", body["name"]
+    assert_equal "netflix.com", body["website_url"]
+  end
+
+  test "update rejects a read-only key" do
+    patch "/api/v1/merchants/#{merchants(:netflix).id}",
+      params: { merchant: { name: "Nope" } },
+      headers: api_headers(read_only_api_key)
+
+    assert_response :forbidden
+    assert_equal "Netflix", merchants(:netflix).reload.name
+  end
+
+  test "update converts a provider merchant to a family merchant" do
+    provider = ProviderMerchant.create!(name: "Shared Coffee", source: "plaid", provider_merchant_id: "pm_api_1")
+    transactions(:one).update!(merchant: provider)
+
+    assert_difference "FamilyMerchant.count", 1 do
+      patch "/api/v1/merchants/#{provider.id}",
+        params: { merchant: { name: "My Coffee" } },
+        headers: api_headers(read_write_api_key)
+    end
+
+    assert_response :success
+    assert_equal "FamilyMerchant", JSON.parse(response.body)["type"]
+    assert_equal "Shared Coffee", provider.reload.name
+  end
+
+  test "update cannot reach another family's merchant" do
+    other = families(:empty).merchants.create!(name: "Other", color: "#000000")
+
+    patch "/api/v1/merchants/#{other.id}",
+      params: { merchant: { name: "Hacked" } },
+      headers: api_headers(read_write_api_key)
+
+    assert_response :not_found
+  end
+
+  test "destroy deletes a family merchant" do
+    merchant = merchants(:netflix)
+
+    delete "/api/v1/merchants/#{merchant.id}", headers: api_headers(read_write_api_key)
+
+    assert_response :no_content
+    assert_not Merchant.exists?(merchant.id)
+  end
+
+  test "merge moves sources into the target" do
+    post "/api/v1/merchants/merge",
+      params: { target_id: merchants(:amazon).id, source_ids: [ merchants(:netflix).id ] },
+      headers: api_headers(read_write_api_key)
+
+    assert_response :success
+    assert_equal 1, JSON.parse(response.body)["merged_count"]
+    assert_not Merchant.exists?(merchants(:netflix).id)
+  end
+
+  test "merge rejects an unknown target" do
+    post "/api/v1/merchants/merge",
+      params: { target_id: SecureRandom.uuid, source_ids: [ merchants(:netflix).id ] },
+      headers: api_headers(read_write_api_key)
+
+    assert_response :unprocessable_entity
+  end
+
   private
 
     def auth_headers
