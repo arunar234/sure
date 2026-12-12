@@ -14,7 +14,7 @@ class Admin::SystemHealthPushNotificationsTest < ActionDispatch::IntegrationTest
     assert_response :success
     assert_select "button[role='tab']", count: 3
     assert_select "button[disabled][aria-describedby='push-notification-help']", text: "Send test push notification"
-    assert_match "Enable push notifications in the Sure iOS app", response.body
+    assert_match "Enable push notifications in the Auditor iOS app", response.body
 
     register_device
     get admin_system_health_url(tab: "background_jobs")
