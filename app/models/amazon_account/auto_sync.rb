@@ -1,7 +1,9 @@
-# Fetches an Amazon account's Orders and Your Payments pages on the server with
-# the cookies the iPhone app saved after its last sync, so new orders, Whole
-# Foods receipts and refunds arrive without opening the app.
+# Fetches an Amazon account's recent orders and payments on the server with the
+# cookies the iPhone app saved after its last sync, so new orders, Whole Foods
+# receipts and refunds arrive without opening the app.
 #
+# The amazon-orders library does the reading where it's installed (the Docker
+# image); otherwise the pages are fetched here and read by the page parsers.
 # Amazon signs the session out now and then; the account is then marked
 # "signed_out" and stays so until the app sends fresh cookies.
 class AmazonAccount::AutoSync
@@ -25,6 +27,8 @@ class AmazonAccount::AutoSync
   end
 
   def run!
+    return run_library! if AmazonAccount::OrdersLibrary.available?
+
     added = 0
     PAGES.each do |url|
       response = fetch(url)
@@ -45,6 +49,36 @@ class AmazonAccount::AutoSync
     account.update!(auto_sync_status: "blocked", auto_sync_error: "Amazon asked for a security check. Open Amazon in the app once.",
                     auto_sync_checked_at: Time.current)
     0
+  rescue StandardError => e
+    account.update!(auto_sync_status: "error", auto_sync_error: "#{e.class}: #{e.message}".truncate(250), auto_sync_checked_at: Time.current)
+    0
+  end
+
+  # A first run reads three months so the app has history to show.
+  def run_library!
+    days = account.auto_sync_checked_at.nil? ? 90 : 30
+    result = AmazonAccount::OrdersLibrary.new.fetch(cookies: @jar.map(&:stringify_keys), days: days)
+    cookies = result.cookies.presence&.to_json || account.session_cookies
+
+    case result.status
+    when "ok"
+      added = AmazonAccount::LibraryImport.new(account).import!(orders: result.orders, transactions: result.transactions)
+      account.update!(session_cookies: cookies, auto_sync_status: "active", auto_sync_error: nil,
+                      auto_sync_checked_at: Time.current, last_synced_at: Time.current)
+      added
+    when "signed_out"
+      account.update!(auto_sync_status: "signed_out", auto_sync_checked_at: Time.current,
+                      auto_sync_error: "Amazon signed this login out. Open Amazon in the app to sign in again.")
+      0
+    when "blocked"
+      account.update!(auto_sync_status: "blocked", auto_sync_checked_at: Time.current,
+                      auto_sync_error: "Amazon asked for a security check. Open Amazon in the app once.")
+      0
+    else
+      account.update!(session_cookies: cookies, auto_sync_status: "error", auto_sync_checked_at: Time.current,
+                      auto_sync_error: result.message.to_s.truncate(250).presence || "amazon-orders failed")
+      0
+    end
   rescue StandardError => e
     account.update!(auto_sync_status: "error", auto_sync_error: "#{e.class}: #{e.message}".truncate(250), auto_sync_checked_at: Time.current)
     0

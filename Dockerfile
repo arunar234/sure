@@ -11,7 +11,14 @@ WORKDIR /rails
 # poppler-utils provides pdftoppm, required for the PDF vision processing path
 RUN apt-get update -qq \
     && apt-get install --no-install-recommends -y curl libvips postgresql-client libyaml-0-2 procps libjemalloc2 poppler-utils \
+       python3 python3-venv \
     && rm -rf /var/lib/apt/lists /var/cache/apt/archives
+
+# amazon-orders (github.com/alexdlaird/amazon-orders) reads Amazon order history for
+# Amazon auto-sync (lib/amazon_orders/fetch.py). Pinned to a minor version: the
+# library tracks Amazon's pages, so rebuild the image to pick up its fixes.
+RUN python3 -m venv /opt/amazon-orders \
+    && /opt/amazon-orders/bin/pip install --no-cache-dir "amazon-orders==6.0.*"
 
 # Set production environment
 ARG BUILD_COMMIT_SHA

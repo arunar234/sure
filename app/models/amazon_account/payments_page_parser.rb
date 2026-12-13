@@ -24,31 +24,7 @@ class AmazonAccount::PaymentsPageParser < AmazonAccount::PageParser
   end
 
   def import!
-    created = 0
-    seen = Hash.new(0)
-    found = rows.each do |row|
-      refund = row[:refund] || row[:amount].positive?
-      attrs = {
-        source: "payments",
-        kind: refund ? "refund" : "charge",
-        occurred_on: row[:date],
-        amount: row[:amount].abs,
-        payment_method: row[:method],
-        card_last4: row[:method][/(\d{4})\z/, 1] || row[:method][/\*+\s?(\d{4})/, 1],
-        order_number: row[:order_number],
-        merchant_label: row[:merchant],
-        pending: row[:pending]
-      }
-      key = attrs.values_at(:kind, :occurred_on, :amount, :card_last4, :order_number).join("|")
-      seen[key] += 1
-      fingerprint = Digest::SHA256.hexdigest("payments|#{key}|#{seen[key]}")
-
-      event = amazon_account.payment_events.find_or_initialize_by(fingerprint: fingerprint)
-      created += 1 if event.new_record?
-      event.update!(attrs)
-    end.size
-
-    Result.new(found: found, created: created)
+    AmazonPaymentEvent.record!(amazon_account, rows)
   end
 
   private

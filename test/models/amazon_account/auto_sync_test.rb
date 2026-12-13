@@ -5,6 +5,7 @@ class AmazonAccount::AutoSyncTest < ActiveSupport::TestCase
   ORDERS_URL = "https://www.amazon.com/your-orders/orders"
 
   setup do
+    AmazonAccount::OrdersLibrary.stubs(:available?).returns(false)
     @account = families(:dylan_family).amazon_accounts.create!(name: "Arun")
     @account.save_session!(cookies: [ { name: "session-token", value: "old", domain: ".amazon.com", path: "/" } ], user_agent: "TestAgent")
   end
@@ -67,7 +68,73 @@ class AmazonAccount::AutoSyncTest < ActiveSupport::TestCase
     assert_includes AmazonAccount.auto_syncable, @account
   end
 
+  test "with the amazon-orders library, imports what it read and keeps rotated cookies" do
+    AmazonAccount::OrdersLibrary.stubs(:available?).returns(true)
+    AmazonAccount::OrdersLibrary.any_instance.expects(:fetch)
+      .with { |cookies:, days:| cookies.first["value"] == "old" && days == 90 }
+      .returns(library_result("ok", cookies: [ { "name" => "session-token", "value" => "rotated", "domain" => ".amazon.com", "path" => "/" } ]))
+
+    assert_equal 3, @account.auto_sync!
+
+    @account.reload
+    assert_equal "active", @account.auto_sync_status
+    assert_equal "rotated", @account.session_cookie_list.sole["value"]
+    order = @account.orders.find_by!(order_number: "113-1111111-1111111")
+    assert order.whole_foods
+    assert_equal "Bananas", order.item_list.first[:title]
+    assert_equal "Delivered Dec 3", order.item_list.first[:status]
+    refund = @account.payment_events.find_by!(kind: "refund")
+    assert_equal "6699", refund.card_last4
+    assert_equal "Prime Store Card ****6699", refund.payment_method
+  end
+
+  test "with the library, a rejected session marks the login signed out" do
+    AmazonAccount::OrdersLibrary.stubs(:available?).returns(true)
+    AmazonAccount::OrdersLibrary.any_instance.stubs(:fetch).returns(library_result("signed_out"))
+
+    @account.auto_sync!
+
+    assert_equal "signed_out", @account.reload.auto_sync_status
+    assert_equal "old", @account.session_cookie_list.sole["value"]
+  end
+
+  test "library and page reads of the same payment make one event" do
+    AmazonAccount::OrdersLibrary.stubs(:available?).returns(true)
+    AmazonAccount::OrdersLibrary.any_instance.stubs(:fetch).returns(library_result("ok"))
+    @account.auto_sync!
+
+    html = <<~HTML
+      <a data-testid="transaction-link"><span>Dec 05, 2026</span><span>·</span><span>AMZN Mktp US</span>
+        <span data-testid="method-details-name">Prime Store Card</span><span data-testid="method-details-number">6699</span>
+        <span>Order #114-2222222-2222222</span><span>+$40.84</span><span>Refunded</span></a>
+    HTML
+    assert_no_difference -> { @account.payment_events.count } do
+      AmazonAccount::PaymentsPageParser.new(@account, html).import!
+    end
+  end
+
   private
+    def library_result(status, cookies: nil)
+      AmazonAccount::OrdersLibrary::Result.new(
+        status: status,
+        message: nil,
+        orders: status == "ok" ? [
+          {
+            "order_number" => "113-1111111-1111111", "order_placed_date" => "2026-12-03", "grand_total" => 41.18,
+            "is_whole_foods" => true, "cancelled" => false, "items" => [],
+            "shipments" => [ { "delivery_status" => "Delivered Dec 3", "items" => [ { "title" => "Bananas", "image_link" => "https://img/b.jpg", "price" => 0.99 } ] } ]
+          }
+        ] : [],
+        transactions: status == "ok" ? [
+          { "completed_date" => "2026-12-04", "grand_total" => -41.18, "payment_method" => "Prime Store Card ••••6699",
+            "payment_method_last_4" => "6699", "is_refund" => false, "order_number" => "113-1111111-1111111", "seller" => "Whole Foods KRK 10655" },
+          { "completed_date" => "2026-12-05", "grand_total" => 40.84, "payment_method" => "Prime Store Card ••••6699",
+            "payment_method_last_4" => "6699", "is_refund" => true, "order_number" => "114-2222222-2222222", "seller" => "AMZN Mktp US" }
+        ] : [],
+        cookies: cookies
+      )
+    end
+
     def payments_html
       <<~HTML
         <html><body><a data-testid="transaction-link"><div>
