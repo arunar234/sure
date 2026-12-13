@@ -18,6 +18,7 @@ import 'log_viewer_screen.dart';
 import 'manage/bank_sync_screen.dart';
 import 'manage/categories_screen.dart';
 import 'manage/merchants_screen.dart';
+import 'manage/metals_screen.dart';
 import 'manage/preferences_screen.dart';
 import 'manage/rules_screen.dart';
 import 'manage/manage_accounts_screen.dart';
@@ -654,6 +655,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
             subtitle: const Text('Connections, status, how often they sync'),
             trailing: const Icon(Icons.chevron_right),
             onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const BankSyncScreen())),
+          ),
+          ListTile(
+            leading: const Icon(Icons.diamond_outlined),
+            title: const Text('Gold & silver'),
+            subtitle: const Text('Physical metals at the live price'),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const MetalsScreen())),
           ),
           ListTile(
             leading: const Icon(Icons.tune),
