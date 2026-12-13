@@ -898,7 +898,7 @@ Rails.application.routes.draw do
         patch :acknowledge, on: :member
       end
       resources :push_subscriptions, only: [ :create, :destroy ]
-      resource :family_settings, only: [ :show ], controller: :family_settings
+      resource :family_settings, only: [ :show, :update ], controller: :family_settings
       post :sync, to: "sync#create", as: :sync_job
       resources :syncs, only: [ :index, :show ] do
         get :latest, on: :collection

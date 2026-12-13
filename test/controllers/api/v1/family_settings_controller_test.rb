@@ -76,7 +76,55 @@ class Api::V1::FamilySettingsControllerTest < ActionDispatch::IntegrationTest
     api_key_without_read&.destroy
   end
 
+
+  test "updates preferences" do
+    patch api_v1_family_settings_url,
+      params: { family_settings: { date_format: "%m/%d/%Y", month_start_day: 1, timezone: "America/Los_Angeles", currency: "USD" } },
+      headers: api_headers(write_key), as: :json
+
+    assert_response :success
+    @family.reload
+    assert_equal "%m/%d/%Y", @family.date_format
+    assert_equal 1, @family.month_start_day
+    assert_equal "America/Los_Angeles", @family.timezone
+    assert_equal "USD", @family.currency
+    assert response.parsed_body.dig("options", "date_formats").any? { |f| f["value"] == "%m/%d/%Y" }
+  end
+
+  test "rejects an invalid month start day" do
+    patch api_v1_family_settings_url, params: { family_settings: { month_start_day: 31 } },
+      headers: api_headers(write_key), as: :json
+
+    assert_response :unprocessable_entity
+    assert_equal 15, @family.reload.month_start_day
+  end
+
+  test "needs write scope to update" do
+    patch api_v1_family_settings_url, params: { family_settings: { month_start_day: 1 } },
+      headers: api_headers(@api_key), as: :json
+
+    assert_response :forbidden
+  end
+
+  test "only admins change how investment contributions count" do
+    member = users(:family_member)
+    member.update!(family: @family) unless member.family_id == @family.id
+    member.api_keys.active.destroy_all
+    key = ApiKey.create!(user: member, name: "Member", scopes: [ "read_write" ], source: "mobile", display_key: "member_#{SecureRandom.hex(8)}")
+
+    patch api_v1_family_settings_url, params: { family_settings: { investment_contributions_as_spending: false } },
+      headers: api_headers(key), as: :json
+
+    assert_response :forbidden
+    assert @family.reload.investment_contributions_as_spending
+  end
+
   private
+
+    def write_key
+      @write_key ||= ApiKey.create!(user: @user, name: "Test Write Key", scopes: [ "read_write" ], source: "mobile",
+                                    display_key: "test_write_#{SecureRandom.hex(8)}")
+    end
 
     def api_headers(api_key)
       { "X-Api-Key" => api_key.plain_key }
