@@ -125,6 +125,29 @@ final class AmazonSyncer: NSObject, ObservableObject, WKNavigationDelegate {
         if stopRequested { note("Stopped.") }
     }
 
+    /// Sends this login's Amazon cookies to Auditor so the server can fetch new
+    /// orders and payments on its own. Skipped until Amazon is signed in.
+    func saveSession(account: String, server: AuditorServer) async {
+        guard let web else { return }
+        let cookies = await web.configuration.websiteDataStore.httpCookieStore.allCookies()
+            .filter { $0.domain.hasSuffix("amazon.com") }
+        guard cookies.contains(where: { ["at-main", "sess-at-main", "x-main"].contains($0.name) }) else { return }
+
+        let iso = ISO8601DateFormatter()
+        let payload: [[String: String]] = cookies.map { c in
+            var item = ["name": c.name, "value": c.value, "domain": c.domain, "path": c.path]
+            if let expires = c.expiresDate { item["expires_at"] = iso.string(from: expires) }
+            return item
+        }
+        do {
+            try await server.postSession(account: account, cookies: payload, userAgent: Self.desktopUA)
+            if !sessionNoted { note("Auto-sync on: Auditor checks Amazon every 15 minutes."); sessionNoted = true }
+        } catch {
+            note("Couldn't turn on auto-sync: \(error.localizedDescription)")
+        }
+    }
+    private var sessionNoted = false
+
     private func note(_ line: String) {
         log.append(line)
         if log.count > 50 { log.removeFirst(log.count - 50) }
@@ -201,7 +224,14 @@ struct AmazonBrowser: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 12) {
-                Button("Done") { syncer.stop(); onDone() }
+                Button("Done") {
+                    syncer.stop()
+                    if let login = logins.selected {
+                        let syncer = syncer, server = server
+                        Task { await syncer.saveSession(account: login.name, server: server) }
+                    }
+                    onDone()
+                }
                 Spacer()
                 Menu {
                     ForEach(logins.all) { login in
@@ -273,6 +303,9 @@ struct AmazonBrowser: View {
 
     private func run(all: Bool) {
         guard let login = logins.selected else { return }
-        Task { await syncer.sync(all: all, account: login.name, server: server) }
+        Task {
+            await syncer.sync(all: all, account: login.name, server: server)
+            await syncer.saveSession(account: login.name, server: server)
+        }
     }
 }

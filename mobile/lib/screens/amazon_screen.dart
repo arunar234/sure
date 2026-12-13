@@ -36,6 +36,10 @@ class _AmazonScreenState extends State<AmazonScreen> {
   bool _loading = false;
   bool _includeStoreCard = true;
   String? _bucket;
+  /// null: refunds when money is at risk (or nothing's ordered yet), else orders.
+  String? _view;
+  String _orderFilter = 'all';
+  bool _askedServerSync = false;
 
   @override
   void initState() {
@@ -61,12 +65,25 @@ class _AmazonScreenState extends State<AmazonScreen> {
       final data = await _service.fetch(accessToken: token, includeStoreCard: _includeStoreCard);
       if (!mounted) return;
       setState(() => _data = data);
+      if (!_askedServerSync && data.autoSyncEnabled) {
+        _askedServerSync = true;
+        _syncOnServer(token);
+      }
     } catch (e) {
       if (!mounted) return;
       setState(() => _error = e is AmazonApiException ? e.message : "Couldn't reach Auditor. Check Tailscale and pull to retry.");
     } finally {
       if (mounted) setState(() => _loading = false);
     }
+  }
+
+  /// Opening the tab asks the server for anything new, then shows it.
+  Future<void> _syncOnServer(String token) async {
+    try {
+      await _service.syncNow(accessToken: token);
+      await Future<void>.delayed(const Duration(seconds: 12));
+      if (mounted) await _load();
+    } catch (_) {}
   }
 
   Future<void> _openAmazon() async {
@@ -166,6 +183,24 @@ class _AmazonScreenState extends State<AmazonScreen> {
       final risky = data.moneyAtRisk > 0;
 
       children.addAll([
+        _AutoSyncLine(data: data, onFix: AmazonSyncChannel.isSupported ? _openAmazon : null),
+        const SizedBox(height: SureSpacing.md),
+      ]);
+      final view = _view ?? (data.moneyAtRisk > 0 || data.recentOrders.isEmpty ? 'refunds' : 'orders');
+      children.addAll([
+        Row(children: [
+          for (final v in const [('orders', 'Orders'), ('refunds', 'Returns & refunds')])
+            Padding(
+              padding: const EdgeInsets.only(right: SureSpacing.md),
+              child: SureChip(label: v.$2, selected: view == v.$1, onSelected: (_) => setState(() => _view = v.$1)),
+            ),
+        ]),
+        const SizedBox(height: SureSpacing.lg),
+      ]);
+      if (view == 'orders') {
+        children.addAll(_ordersSection(context, data, fmt));
+      } else {
+        children.addAll([
         Text(l.amazonSubtitle, style: TextStyle(color: palette.textSecondary, fontSize: 13)),
         const SizedBox(height: SureSpacing.lg),
         SureCard(
@@ -262,6 +297,7 @@ class _AmazonScreenState extends State<AmazonScreen> {
             ),
         ],
       ]);
+      }
     }
 
     return ListView(
@@ -269,6 +305,51 @@ class _AmazonScreenState extends State<AmazonScreen> {
       padding: const EdgeInsets.fromLTRB(SureSpacing.xl, SureSpacing.lg, SureSpacing.xl, 96),
       children: children,
     );
+  }
+
+  List<Widget> _ordersSection(BuildContext context, AmazonReconciliation data, String Function(double?) fmt) {
+    final palette = SureColors.of(context).palette;
+    final orders = data.recentOrders.where((o) => switch (_orderFilter) {
+          'whole_foods' => o.wholeFoods,
+          'amazon' => !o.wholeFoods,
+          _ => true,
+        }).toList();
+    final now = DateTime.now();
+    final thisMonth = data.recentOrders.where((o) => o.orderedOn != null && o.orderedOn!.year == now.year && o.orderedOn!.month == now.month && !o.cancelled);
+    double sum(Iterable<AmazonOrderSummary> list) => list.fold(0.0, (t, o) => t + (o.total ?? 0));
+
+    return [
+      SureCard(
+        child: Row(children: [
+          Expanded(child: _Stat(label: 'Amazon this month', value: fmt(sum(thisMonth.where((o) => !o.wholeFoods))))),
+          Expanded(child: _Stat(label: 'Whole Foods this month', value: fmt(sum(thisMonth.where((o) => o.wholeFoods))))),
+        ]),
+      ),
+      const SizedBox(height: SureSpacing.lg),
+      SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: Row(children: [
+          for (final f in const [('all', 'All'), ('amazon', 'Amazon'), ('whole_foods', 'Whole Foods')])
+            Padding(
+              padding: const EdgeInsets.only(right: SureSpacing.md),
+              child: SureChip(label: f.$2, selected: _orderFilter == f.$1, onSelected: (_) => setState(() => _orderFilter = f.$1)),
+            ),
+        ]),
+      ),
+      const SizedBox(height: SureSpacing.lg),
+      if (orders.isEmpty)
+        SureCard(child: Text('No orders yet. Sync Amazon once and new ones show up here.', style: TextStyle(color: palette.textSecondary)))
+      else
+        SureCard(
+          padding: EdgeInsets.zero,
+          child: Column(children: [
+            for (var i = 0; i < orders.length; i++) ...[
+              if (i > 0) Divider(height: 1, color: palette.borderSubdued),
+              _OrderTile(order: orders[i], fmt: fmt, showAccount: data.accountNames.length > 1),
+            ],
+          ]),
+        ),
+    ];
   }
 
   static String _kindLabel(String kind) =>
@@ -344,6 +425,119 @@ class _RowTile extends StatelessWidget {
             ],
           ]),
         ),
+      ]),
+    );
+  }
+}
+
+
+class _Stat extends StatelessWidget {
+  const _Stat({required this.label, required this.value});
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = SureColors.of(context).palette;
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Text(label, style: TextStyle(color: palette.textSecondary, fontSize: 12)),
+      const SizedBox(height: SureSpacing.xs),
+      Text(value, style: TextStyle(fontSize: 20, fontWeight: SureTokens.weightMedium, color: palette.textPrimary, fontFeatures: const [FontFeature.tabularFigures()])),
+    ]);
+  }
+}
+
+/// "Auto-sync on · checked 4 min ago", or what to do when Amazon signed out.
+class _AutoSyncLine extends StatelessWidget {
+  const _AutoSyncLine({required this.data, this.onFix});
+  final AmazonReconciliation data;
+  final VoidCallback? onFix;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = SureColors.of(context).palette;
+    if (data.autoSyncNeedsSignIn) {
+      final a = data.autoSync.firstWhere((a) => a.needsSignIn);
+      return SureCard(
+        child: Row(children: [
+          Icon(Icons.lock_clock, color: palette.warning),
+          const SizedBox(width: SureSpacing.md),
+          Expanded(child: Text(a.error ?? 'Amazon signed out. Open Amazon to sign in again.', style: TextStyle(color: palette.textPrimary, fontSize: 13))),
+          if (onFix != null) TextButton(onPressed: onFix, child: const Text('Open Amazon')),
+        ]),
+      );
+    }
+    final enabled = data.autoSync.where((a) => a.enabled).toList();
+    final String text;
+    if (enabled.isEmpty) {
+      text = 'Tap Sync once to turn on auto-sync. After that, new orders show up on their own.';
+    } else {
+      final checked = enabled.map((a) => a.checkedAt).whereType<DateTime>().fold<DateTime?>(null, (m, d) => m == null || d.isAfter(m) ? d : m);
+      text = 'Auto-sync on · ${checked == null ? 'first check soon' : 'checked ${_ago(checked)}'}';
+    }
+    return Row(children: [
+      Icon(enabled.isEmpty ? Icons.sync_disabled : Icons.sync, size: 16, color: palette.textSecondary),
+      const SizedBox(width: SureSpacing.xs),
+      Expanded(child: Text(text, style: TextStyle(color: palette.textSecondary, fontSize: 12))),
+    ]);
+  }
+
+  static String _ago(DateTime t) {
+    final d = DateTime.now().difference(t);
+    if (d.inMinutes < 1) return 'just now';
+    if (d.inMinutes < 60) return '${d.inMinutes} min ago';
+    if (d.inHours < 24) return '${d.inHours} h ago';
+    return DateFormat.MMMd().format(t);
+  }
+}
+
+class _OrderTile extends StatelessWidget {
+  const _OrderTile({required this.order, required this.fmt, required this.showAccount});
+  final AmazonOrderSummary order;
+  final String Function(double?) fmt;
+  final bool showAccount;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = SureColors.of(context).palette;
+    final image = order.items.map((i) => i.imageUrl).whereType<String>().firstOrNull;
+    final meta = [
+      if (order.orderedOn != null) DateFormat.yMMMd().format(order.orderedOn!),
+      if (order.wholeFoods) 'Whole Foods',
+      if (order.cancelled) 'Cancelled' else if (order.status != null) order.status!,
+      if (showAccount && order.amazonAccount != null) order.amazonAccount!,
+    ].join(' · ');
+    return Padding(
+      padding: const EdgeInsets.all(SureSpacing.xl),
+      child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        ClipRRect(
+          borderRadius: BorderRadius.circular(SureTokens.radiusMd),
+          child: Container(
+            width: 48,
+            height: 48,
+            color: palette.surfaceInset,
+            child: image == null
+                ? Icon(order.wholeFoods ? Icons.local_grocery_store_outlined : Icons.inventory_2_outlined, color: palette.textSubdued)
+                : Image.network(image, fit: BoxFit.contain, errorBuilder: (_, __, ___) => Icon(Icons.inventory_2_outlined, color: palette.textSubdued)),
+          ),
+        ),
+        const SizedBox(width: SureSpacing.lg),
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(order.title, maxLines: 2, overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontWeight: SureTokens.weightMedium, color: order.cancelled ? palette.textSubdued : palette.textPrimary)),
+            const SizedBox(height: SureSpacing.xs),
+            Text(meta, style: TextStyle(fontSize: 12, color: palette.textSecondary)),
+          ]),
+        ),
+        const SizedBox(width: SureSpacing.md),
+        Text(fmt(order.total),
+            style: TextStyle(
+              fontWeight: SureTokens.weightMedium,
+              color: order.cancelled ? palette.textSubdued : palette.textPrimary,
+              decoration: order.cancelled ? TextDecoration.lineThrough : null,
+              fontFeatures: const [FontFeature.tabularFigures()],
+            )),
       ]),
     );
   }

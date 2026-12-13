@@ -75,6 +75,22 @@ final class AuditorServer {
         return (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] ?? ["error": "No reply from Auditor"]
     }
 
+    func postSession(account: String, cookies: [[String: String]], userAgent: String) async throws {
+        let (baseUrl, headers) = try await auth()
+        guard let endpoint = URL(string: baseUrl + "/api/v1/amazon/session") else { throw URLError(.badURL) }
+        var request = URLRequest(url: endpoint, timeoutInterval: 30)
+        request.httpMethod = "POST"
+        headers.forEach { request.setValue($1, forHTTPHeaderField: $0) }
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.httpBody = try JSONSerialization.data(withJSONObject: ["account": account, "cookies": cookies, "user_agent": userAgent])
+
+        let (_, response) = try await URLSession.shared.data(for: request)
+        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        guard (200..<300).contains(status) else {
+            throw NSError(domain: "Auditor", code: status, userInfo: [NSLocalizedDescriptionKey: "Server said \(status)"])
+        }
+    }
+
     private func auth() async throws -> (String, [String: String]) {
         try await withCheckedThrowingContinuation { cont in
             channel.invokeMethod("authHeaders", arguments: nil) { reply in

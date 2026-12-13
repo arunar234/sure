@@ -53,6 +53,7 @@ class V2HomeScreenState extends State<V2HomeScreen> with WidgetsBindingObserver 
   int? _uncategorized;
   int? _transfersToConfirm;
   double? _amazonAtRisk;
+  bool _amazonSignedOut = false;
   List<BankConnection> _brokenConnections = const [];
   final Set<String> _expanded = {};
   DateTime? _lastBankSync;
@@ -116,7 +117,10 @@ class V2HomeScreenState extends State<V2HomeScreen> with WidgetsBindingObserver 
       api.transactions(perPage: 8).then((p) => _recent = p.items.where((t) => !(t.isConfirmedTransfer && t.signedCents > 0)).take(6).toList()).catchError((_) => _recent ?? const <FeedTransaction>[]),
       api.transactions(uncategorized: true, perPage: 1, startDate: since).then((p) => _uncategorized = p.totalCount).catchError((_) => _uncategorized ?? 0),
       api.pendingTransfers().then((p) => _transfersToConfirm = p.totalCount).catchError((_) => _transfersToConfirm ?? 0),
-      AmazonService().fetch(accessToken: token).then((a) => _amazonAtRisk = a.moneyAtRisk).catchError((_) => _amazonAtRisk ?? 0),
+      AmazonService().fetch(accessToken: token).then((a) {
+        _amazonSignedOut = a.autoSyncNeedsSignIn;
+        return _amazonAtRisk = a.moneyAtRisk;
+      }).catchError((_) => _amazonAtRisk ?? 0),
       BankConnectionsService().list(accessToken: token).then((c) => _brokenConnections = c.where((x) => x.hasError).toList()).catchError((_) => _brokenConnections),
     ]);
     if (mounted) setState(() {});
@@ -159,6 +163,15 @@ class V2HomeScreenState extends State<V2HomeScreen> with WidgetsBindingObserver 
           title: 'Amazon refunds missing',
           value: V2.money(_amazonAtRisk!, hidden: hidden),
           detail: 'refunded by Amazon, not on your card',
+          color: V2.red(context),
+          onTap: widget.onOpenAmazon,
+        ),
+      if (_amazonSignedOut)
+        _AttentionTile(
+          icon: Icons.lock_clock,
+          title: 'Amazon auto-sync paused',
+          value: 'Sign in again',
+          detail: 'new orders won\'t show up until you do',
           color: V2.red(context),
           onTap: widget.onOpenAmazon,
         ),

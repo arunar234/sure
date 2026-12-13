@@ -107,8 +107,90 @@ class AmazonCapture {
       );
 }
 
+/// Whether the server fetches this Amazon login on its own.
+class AmazonAutoSync {
+  const AmazonAutoSync({required this.account, required this.enabled, this.status, this.checkedAt, this.error});
+
+  final String account;
+  final bool enabled;
+  final String? status;
+  final DateTime? checkedAt;
+  final String? error;
+
+  /// Amazon signed the login out or asked for a check: only the app can fix it.
+  bool get needsSignIn => enabled && (status == 'signed_out' || status == 'blocked');
+
+  factory AmazonAutoSync.fromAccountJson(Map<String, dynamic> json) {
+    final a = json['auto_sync'] is Map ? (json['auto_sync'] as Map).cast<String, dynamic>() : const <String, dynamic>{};
+    return AmazonAutoSync(
+      account: json['name']?.toString() ?? '',
+      enabled: a['enabled'] == true,
+      status: a['status']?.toString(),
+      checkedAt: DateTime.tryParse(a['checked_at']?.toString() ?? '')?.toLocal(),
+      error: a['error']?.toString(),
+    );
+  }
+}
+
+class AmazonOrderItem {
+  const AmazonOrderItem({required this.title, this.imageUrl, this.status});
+  final String title;
+  final String? imageUrl;
+  final String? status;
+}
+
+/// An Amazon or Whole Foods order, newest first.
+class AmazonOrderSummary {
+  const AmazonOrderSummary({
+    required this.orderNumber,
+    required this.items,
+    this.orderedOn,
+    this.total,
+    this.status,
+    this.wholeFoods = false,
+    this.cancelled = false,
+    this.amazonAccount,
+  });
+
+  final String orderNumber;
+  final DateTime? orderedOn;
+  final double? total;
+  final String? status;
+  final bool wholeFoods;
+  final bool cancelled;
+  final String? amazonAccount;
+  final List<AmazonOrderItem> items;
+
+  String get title {
+    if (items.isEmpty) return wholeFoods ? 'Whole Foods Market' : 'Order $orderNumber';
+    final first = items.first.title;
+    return items.length == 1 ? first : '$first + ${items.length - 1} more';
+  }
+
+  factory AmazonOrderSummary.fromJson(Map<String, dynamic> json) => AmazonOrderSummary(
+        orderNumber: json['order_number']?.toString() ?? '',
+        orderedOn: DateTime.tryParse(json['ordered_on']?.toString() ?? ''),
+        total: (json['total'] as num?)?.toDouble(),
+        status: (json['status']?.toString() ?? '').isEmpty ? null : json['status'].toString(),
+        wholeFoods: json['whole_foods'] == true,
+        cancelled: json['cancelled'] == true,
+        amazonAccount: json['amazon_account']?.toString(),
+        items: ((json['items'] as List?) ?? const [])
+            .whereType<Map>()
+            .map((i) => AmazonOrderItem(
+                  title: i['title']?.toString() ?? '',
+                  imageUrl: (i['image_url']?.toString() ?? '').isEmpty ? null : i['image_url'].toString(),
+                  status: i['status']?.toString(),
+                ))
+            .where((i) => i.title.isNotEmpty)
+            .toList(),
+      );
+}
+
 class AmazonReconciliation {
   const AmazonReconciliation({
+    this.autoSync = const [],
+    this.recentOrders = const [],
     required this.accountNames,
     required this.includeStoreCard,
     required this.currency,
@@ -127,6 +209,11 @@ class AmazonReconciliation {
   final List<AmazonBucket> buckets;
   final List<AmazonRow> rows;
   final List<AmazonCapture> recentCaptures;
+  final List<AmazonAutoSync> autoSync;
+  final List<AmazonOrderSummary> recentOrders;
+
+  bool get autoSyncNeedsSignIn => autoSync.any((a) => a.needsSignIn);
+  bool get autoSyncEnabled => autoSync.any((a) => a.enabled);
 
   int get atRiskCount => buckets.where((b) => b.atRisk).fold(0, (sum, b) => sum + b.count);
 
@@ -146,6 +233,8 @@ class AmazonReconciliation {
       buckets: list('buckets').map(AmazonBucket.fromJson).toList(),
       rows: list('rows').map(AmazonRow.fromJson).toList(),
       recentCaptures: list('recent_captures').map(AmazonCapture.fromJson).toList(),
+      autoSync: list('accounts').map(AmazonAutoSync.fromAccountJson).toList(),
+      recentOrders: list('recent_orders').map(AmazonOrderSummary.fromJson).toList(),
     );
   }
 }
@@ -185,6 +274,16 @@ class AmazonService {
           headers: ApiConfig.getAuthHeaders(accessToken),
         )
         .timeout(const Duration(minutes: 2));
+    _check(response);
+  }
+
+  /// Asks the server to fetch new orders and payments now; it runs in the
+  /// background, so reload a little later to see them.
+  Future<void> syncNow({required String accessToken}) async {
+    final response = await _client
+        .post(Uri.parse('${ApiConfig.baseUrl}/api/v1/amazon/sync'), headers: ApiConfig.getAuthHeaders(accessToken))
+        .timeout(const Duration(seconds: 30));
+    if (response.statusCode == 404) return; // older server without auto-sync
     _check(response);
   }
 

@@ -96,4 +96,48 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.textContaining('Update the Auditor server'), findsOneWidget);
   });
+
+  testWidgets('shows orders with Whole Foods filter and asks the server to sync', (tester) async {
+    final today = DateTime.now().toIso8601String().substring(0, 10);
+    final body = {
+      ...amazonFixture(),
+      'money_at_risk': 0,
+      'accounts': [
+        {'name': 'Arun', 'auto_sync': {'enabled': true, 'status': 'active', 'checked_at': DateTime.now().subtract(const Duration(minutes: 4)).toIso8601String()}},
+      ],
+      'recent_orders': [
+        {'order_number': '113-1', 'ordered_on': today, 'total': 41.18, 'whole_foods': true, 'items': [{'title': 'Bananas'}]},
+        {'order_number': '114-2', 'ordered_on': today, 'total': 19.99, 'whole_foods': false, 'items': [{'title': 'USB cable'}, {'title': 'Tape'}]},
+      ],
+    };
+    await tester.pumpWidget(harness(service(body: body)));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Auto-sync on · checked 4 min ago'), findsOneWidget);
+    expect(find.text('Bananas'), findsOneWidget);
+    expect(find.text('USB cable + 1 more'), findsOneWidget);
+    expect(requests.any((u) => u.path == '/api/v1/amazon/sync'), isTrue);
+
+    await tester.tap(find.text('Whole Foods'));
+    await tester.pumpAndSettle();
+    expect(find.text('Bananas'), findsOneWidget);
+    expect(find.text('USB cable + 1 more'), findsNothing);
+
+    await tester.pump(const Duration(seconds: 13));
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('says when Amazon signed the login out', (tester) async {
+    final body = {
+      ...amazonFixture(),
+      'accounts': [
+        {'name': 'Arun', 'auto_sync': {'enabled': true, 'status': 'signed_out', 'error': 'Amazon signed this login out.'}},
+      ],
+    };
+    await tester.pumpWidget(harness(service(body: body)));
+    await tester.pumpAndSettle();
+    expect(find.text('Amazon signed this login out.'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 13));
+    await tester.pumpAndSettle();
+  });
 }
