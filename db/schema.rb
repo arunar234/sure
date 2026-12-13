@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_13_090000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_13_100000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pgcrypto"
@@ -1822,6 +1822,23 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_13_090000) do
     t.index ["chat_id"], name: "index_messages_on_chat_id"
   end
 
+  create_table "metal_items", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
+    t.uuid "family_id", null: false
+    t.uuid "account_id", null: false
+    t.string "metal", null: false
+    t.string "description", null: false
+    t.decimal "weight", precision: 12, scale: 4, null: false
+    t.string "unit", default: "g", null: false
+    t.decimal "purity", precision: 6, scale: 4, default: "1.0", null: false
+    t.decimal "paid_amount", precision: 19, scale: 4
+    t.string "currency", default: "USD", null: false
+    t.date "bought_on", null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["account_id"], name: "index_metal_items_on_account_id"
+    t.index ["family_id"], name: "index_metal_items_on_family_id"
+  end
+
   create_table "mobile_devices", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
     t.string "app_version"
     t.datetime "created_at", null: false
@@ -3313,6 +3330,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_13_090000) do
   add_foreign_key "mercury_accounts", "mercury_items"
   add_foreign_key "mercury_items", "families"
   add_foreign_key "messages", "chats"
+  add_foreign_key "metal_items", "accounts"
+  add_foreign_key "metal_items", "families"
   add_foreign_key "mobile_devices", "users"
   add_foreign_key "monobank_accounts", "monobank_items"
   add_foreign_key "monobank_items", "families"

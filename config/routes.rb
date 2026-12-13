@@ -899,6 +899,7 @@ Rails.application.routes.draw do
       end
       resources :push_subscriptions, only: [ :create, :destroy ]
       resource :family_settings, only: [ :show, :update ], controller: :family_settings
+      resources :metal_items, only: [ :index, :create, :update, :destroy ]
       post :sync, to: "sync#create", as: :sync_job
       resources :syncs, only: [ :index, :show ] do
         get :latest, on: :collection

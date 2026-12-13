@@ -122,3 +122,10 @@ amazon_auto_sync:
   active_job: true
   queue: "scheduled"
   description: "Fetches new Amazon orders, Whole Foods receipts and refunds with the session the app saved"
+
+metal_revalue:
+  cron: "3,18,33,48 * * * *" # every 15 minutes
+  class: "MetalRevalueJob"
+  active_job: true
+  queue: "scheduled"
+  description: "Values physical gold and silver at the latest spot price"
