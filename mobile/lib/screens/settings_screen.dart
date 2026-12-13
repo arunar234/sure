@@ -18,6 +18,7 @@ import 'log_viewer_screen.dart';
 import 'manage/bank_sync_screen.dart';
 import 'manage/categories_screen.dart';
 import 'manage/merchants_screen.dart';
+import 'manage/preferences_screen.dart';
 import 'manage/rules_screen.dart';
 import 'manage/manage_accounts_screen.dart';
 import '../models/custom_proxy_header.dart';
@@ -653,6 +654,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
             subtitle: const Text('Connections, status, how often they sync'),
             trailing: const Icon(Icons.chevron_right),
             onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const BankSyncScreen())),
+          ),
+          ListTile(
+            leading: const Icon(Icons.tune),
+            title: const Text('Preferences'),
+            subtitle: const Text('Currency, date format, timezone, budget month'),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const PreferencesScreen())),
           ),
           ListTile(
             leading: const Icon(Icons.category_outlined),
