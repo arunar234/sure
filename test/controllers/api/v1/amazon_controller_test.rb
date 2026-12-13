@@ -76,6 +76,64 @@ class Api::V1::AmazonControllerTest < ActionDispatch::IntegrationTest
     assert_response :no_content
   end
 
+
+  test "saving a session keeps only Amazon cookies and queues a sync" do
+    assert_enqueued_with(job: AmazonAutoSyncJob) do
+      post session_api_v1_amazon_url, params: {
+        account: "Arun",
+        user_agent: "TestAgent",
+        cookies: [
+          { name: "session-token", value: "abc", domain: ".amazon.com", path: "/" },
+          { name: "tracker", value: "x", domain: ".example.com", path: "/" }
+        ]
+      }, headers: api_headers(@write_key), as: :json
+    end
+
+    assert_response :success
+    account = @user.family.amazon_accounts.find_by!(name: "Arun")
+    assert_equal [ "session-token" ], account.session_cookie_list.map { |c| c["name"] }
+    assert_equal "TestAgent", account.session_user_agent
+    assert response.parsed_body.dig("auto_sync", "enabled")
+    assert_not_includes response.body, "abc"
+  end
+
+  test "saving a session with no Amazon cookies is refused" do
+    post session_api_v1_amazon_url, params: { account: "Arun", cookies: [ { name: "a", value: "b", domain: "evil.com" } ] },
+      headers: api_headers(@write_key), as: :json
+
+    assert_response :unprocessable_entity
+  end
+
+  test "saving a session needs write access" do
+    post session_api_v1_amazon_url, params: { account: "Arun", cookies: [ { name: "a", value: "b", domain: ".amazon.com" } ] },
+      headers: api_headers(@read_key), as: :json
+
+    assert_response :forbidden
+  end
+
+  test "sync queues accounts that have a session" do
+    with_session = @user.family.amazon_accounts.create!(name: "Arun")
+    with_session.save_session!(cookies: [ { name: "s", value: "v", domain: ".amazon.com" } ], user_agent: nil)
+    @user.family.amazon_accounts.create!(name: "No session")
+
+    assert_enqueued_jobs 1, only: AmazonAutoSyncJob do
+      post sync_api_v1_amazon_url, headers: api_headers(@write_key)
+    end
+    assert_response :accepted
+  end
+
+  test "lists recent orders with Whole Foods marked" do
+    amazon = @user.family.amazon_accounts.create!(name: "Arun")
+    amazon.orders.create!(order_number: "113-1111111-1111111", ordered_on: Date.current, total: 41.18, whole_foods: true,
+                          items: [ { title: "Bananas" } ])
+
+    get api_v1_amazon_url, headers: api_headers(@read_key)
+
+    order = response.parsed_body["recent_orders"].sole
+    assert order["whole_foods"]
+    assert_equal "Bananas", order["items"].first["title"]
+  end
+
   private
     def create_key(scope)
       ApiKey.create!(user: @user, name: "Amazon #{scope}", scopes: [ scope ], source: scope == "read" ? "web" : "mobile",

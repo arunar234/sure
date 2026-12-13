@@ -1,0 +1,80 @@
+require "test_helper"
+
+class AmazonAccount::AutoSyncTest < ActiveSupport::TestCase
+  PAYMENTS_URL = "https://www.amazon.com/cpe/yourpayments/transactions"
+  ORDERS_URL = "https://www.amazon.com/your-orders/orders"
+
+  setup do
+    @account = families(:dylan_family).amazon_accounts.create!(name: "Arun")
+    @account.save_session!(cookies: [ { name: "session-token", value: "old", domain: ".amazon.com", path: "/" } ], user_agent: "TestAgent")
+  end
+
+  test "fetches both pages with the saved cookies and keeps rotated ones" do
+    payments = stub_request(:get, PAYMENTS_URL)
+      .with(headers: { "Cookie" => "session-token=old", "User-Agent" => "TestAgent" })
+      .to_return(status: 200, body: payments_html, headers: { "Set-Cookie" => "session-token=new; Domain=.amazon.com; Path=/" })
+    orders = stub_request(:get, ORDERS_URL)
+      .with(headers: { "Cookie" => "session-token=new" })
+      .to_return(status: 200, body: "<html><body>No orders</body></html>")
+
+    assert_equal 1, @account.auto_sync!
+
+    assert_requested payments
+    assert_requested orders
+    @account.reload
+    assert_equal "active", @account.auto_sync_status
+    assert_equal "new", @account.session_cookie_list.sole["value"]
+    assert_equal 1, @account.payment_events.count
+    assert_not_nil @account.last_synced_at
+  end
+
+  test "drops pages that brought nothing new" do
+    stub_request(:get, PAYMENTS_URL).to_return(status: 200, body: payments_html)
+    stub_request(:get, ORDERS_URL).to_return(status: 200, body: "<html><body>No orders</body></html>")
+
+    @account.auto_sync!
+    assert_difference -> { @account.page_captures.count }, 0 do
+      assert_equal 0, @account.auto_sync!
+    end
+    assert_equal 1, @account.page_captures.where(kind: "payments").count
+  end
+
+  test "a redirect to sign-in marks the login signed out and stops syncing it" do
+    stub_request(:get, PAYMENTS_URL).to_return(status: 302, headers: { "Location" => "https://www.amazon.com/ap/signin?openid=x" })
+    stub_request(:get, %r{https://www.amazon.com/ap/signin}).to_return(status: 200, body: '<input id="ap_email">')
+
+    @account.auto_sync!
+
+    @account.reload
+    assert_equal "signed_out", @account.auto_sync_status
+    assert_predicate @account.auto_sync_error, :present?
+    assert_not_includes AmazonAccount.auto_syncable, @account
+  end
+
+  test "a captcha marks the login blocked" do
+    stub_request(:get, PAYMENTS_URL).to_return(status: 200, body: '<form action="/errors/validateCaptcha">')
+
+    @account.auto_sync!
+
+    assert_equal "blocked", @account.reload.auto_sync_status
+  end
+
+  test "saving a fresh session after sign-out resumes syncing" do
+    @account.update!(auto_sync_status: "signed_out")
+
+    @account.save_session!(cookies: [ { name: "session-token", value: "fresh", domain: "www.amazon.com" } ], user_agent: nil)
+
+    assert_includes AmazonAccount.auto_syncable, @account
+  end
+
+  private
+    def payments_html
+      <<~HTML
+        <html><body><a data-testid="transaction-link"><div>
+          <span>Dec 08, 2026</span><span>·</span><span>AMZN Mktp US</span>
+          <span data-testid="method-details-name">Prime Store Card</span><span data-testid="method-details-number">6699</span>
+          <span>Order #114-9447119-4942625</span><span>-$31.96</span><span>Charged</span>
+        </div></a></body></html>
+      HTML
+    end
+end

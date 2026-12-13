@@ -841,6 +841,8 @@ Rails.application.routes.draw do
       resource :amazon, only: :show, controller: "amazon" do
         post :captures
         post :reparse
+        post :session, action: :save_session
+        post :sync
       end
       resources :accounts, only: [ :index, :show, :update ] do
         post :sync, on: :member

@@ -115,3 +115,10 @@ backfill_account_logos:
   active_job: true
   queue: "scheduled"
   description: "Fetches icons for accounts with an institution domain and no logo"
+
+amazon_auto_sync:
+  cron: "7,22,37,52 * * * *" # every 15 minutes, off the hour
+  class: "AmazonAutoSyncJob"
+  active_job: true
+  queue: "scheduled"
+  description: "Fetches new Amazon orders, Whole Foods receipts and refunds with the session the app saved"

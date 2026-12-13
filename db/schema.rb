@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_11_090000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_13_090000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pgcrypto"
@@ -233,6 +233,12 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_11_090000) do
     t.datetime "last_synced_at"
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.text "session_cookies"
+    t.string "session_user_agent"
+    t.datetime "session_saved_at"
+    t.string "auto_sync_status"
+    t.datetime "auto_sync_checked_at"
+    t.string "auto_sync_error"
     t.index ["family_id", "name"], name: "index_amazon_accounts_on_family_id_and_name", unique: true
     t.index ["family_id"], name: "index_amazon_accounts_on_family_id"
   end
