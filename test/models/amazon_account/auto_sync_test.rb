@@ -71,7 +71,7 @@ class AmazonAccount::AutoSyncTest < ActiveSupport::TestCase
   test "with the amazon-orders library, imports what it read and keeps rotated cookies" do
     AmazonAccount::OrdersLibrary.stubs(:available?).returns(true)
     AmazonAccount::OrdersLibrary.any_instance.expects(:fetch)
-      .with { |cookies:, days:| cookies.first["value"] == "old" && days == 90 }
+      .with { |cookies:, days:, user_agent:| cookies.first["value"] == "old" && days == 90 && user_agent == "TestAgent" }
       .returns(library_result("ok", cookies: [ { "name" => "session-token", "value" => "rotated", "domain" => ".amazon.com", "path" => "/" } ]))
 
     assert_equal 3, @account.auto_sync!

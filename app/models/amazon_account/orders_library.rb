@@ -14,8 +14,9 @@ class AmazonAccount::OrdersLibrary
   end
 
   # cookies: [{ "name", "value", "domain", "path", "expires_at" }] as AmazonAccount stores them.
-  def fetch(cookies:, days: 30)
-    request = { cookies: cookies.map { |c| to_library_cookie(c) }, days: days, orders_filter: days > 30 ? "months-3" : "last30" }
+  def fetch(cookies:, days: 30, user_agent: nil)
+    request = { cookies: cookies.map { |c| to_library_cookie(c) }, days: days, orders_filter: days > 30 ? "months-3" : "last30",
+                user_agent: user_agent }.compact
     output = run(request.to_json)
     reply = JSON.parse(output)
 

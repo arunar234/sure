@@ -34,8 +34,11 @@ def fetch(request, home):
     from amazonorders.transactions import AmazonTransactions
 
     jar = os.path.join(home, "cookies.json")
+    # The cookies come from the app's Safari web view, so present as Safari.
     config = AmazonOrdersConfig(config_path=os.path.join(home, "config.yml"),
-                                data={"cookie_jar_path": jar, "output_dir": home})
+                                data={"cookie_jar_path": jar, "output_dir": home, "browser": "webkit"})
+    if request.get("user_agent"):
+        config.constants.BASE_HEADERS = {**config.constants.BASE_HEADERS, "User-Agent": request["user_agent"]}
     session = AmazonSession(config=config)
 
     try:
@@ -45,6 +48,8 @@ def fetch(request, home):
     except AmazonAuthSignInError as e:
         return {"status": "signed_out", "message": str(e)}
     except AmazonAuthError as e:
+        if redirected_to_sign_in(session):
+            return {"status": "signed_out", "message": "Amazon wants this login to sign in again."}
         return {"status": "error", "message": str(e)}
 
     try:
@@ -63,6 +68,16 @@ def fetch(request, home):
         "transactions": [transaction.to_dict() for transaction in transactions],
         "cookies": read_jar(jar),
     }
+
+
+def redirected_to_sign_in(session):
+    """Amazon sometimes sends a signed-out session to a JavaScript check on the way to sign-in."""
+    try:
+        response = session.session.get(session.config.constants.SESSION_CHECK_URL, allow_redirects=True, timeout=30)
+    except Exception:
+        return False
+    url = response.url.lower()
+    return "/ap/signin" in url or "ap%2fsignin" in url
 
 
 def read_jar(path):

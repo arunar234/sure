@@ -57,7 +57,8 @@ class AmazonAccount::AutoSync
   # A first run reads three months so the app has history to show.
   def run_library!
     days = account.auto_sync_checked_at.nil? ? 90 : 30
-    result = AmazonAccount::OrdersLibrary.new.fetch(cookies: @jar.map(&:stringify_keys), days: days)
+    result = AmazonAccount::OrdersLibrary.new.fetch(cookies: @jar.map(&:stringify_keys), days: days,
+                                                    user_agent: account.session_user_agent)
     cookies = result.cookies.presence&.to_json || account.session_cookies
 
     case result.status
