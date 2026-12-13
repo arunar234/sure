@@ -42,6 +42,12 @@ class AmazonPaymentEvent < ApplicationRecord
     AmazonAccount::PageParser::Result.new(found: found, created: created)
   end
 
+  # Refunded to something other than a card: gift card balance, store card
+  # points or a voucher, so no card credit will ever post for it.
+  def off_card?
+    gift_card? || payment_method.to_s.match?(/points|voucher|amazon balance/i)
+  end
+
   def gift_card?
     source == "gift_card" || payment_method.to_s.match?(/gift card/i)
   end

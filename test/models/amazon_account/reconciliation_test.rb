@@ -56,6 +56,14 @@ class AmazonAccount::ReconciliationTest < ActiveSupport::TestCase
     assert_equal 0, reconcile.money_at_risk
   end
 
+  test "refunds to store card points are off-card, not missing" do
+    @amazon.payment_events.create!(source: "payments", kind: "refund", occurred_on: Date.new(2026, 10, 19),
+                                   amount: 6.09, payment_method: "Amazon Store Card Points", fingerprint: "pts1")
+
+    assert_equal [ :off_card ], reconcile.rows.map(&:bucket)
+    assert_equal 0, reconcile.money_at_risk
+  end
+
   test "store card refunds can be left out" do
     refund(amount: 20, on: Date.new(2026, 9, 1), last4: "6699", method: "Prime Store Card ****6699")
 

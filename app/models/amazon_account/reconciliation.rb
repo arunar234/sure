@@ -71,7 +71,7 @@ class AmazonAccount::Reconciliation
     end
 
     def classify(event, used)
-      return [ :off_card, nil ] if event.gift_card?
+      return [ :off_card, nil ] if event.off_card?
       return [ :pending, nil ] if event.pending?
 
       accounts = accounts_for_card(event.card_last4)

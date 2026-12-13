@@ -49,7 +49,7 @@ en:
         review: "Closest card credit is %{amount} on %{date} (%{account}). Check that it covers this refund."
         confirmed: "Card credited %{amount} on %{date} (%{account})"
         unlinked: "Refunded to card ending %{last4}, which isn't linked here, so it can't be checked."
-        off_card: Refunded to your Amazon gift card balance.
+        off_card: Refunded to your Amazon balance or store card points, not a card.
       buckets:
         not_shipped:
           short: "Not shipped (%{count})"
@@ -78,9 +78,9 @@ en:
           description: Link this card with Plaid so these refunds can be checked.
         off_card:
           short: "Off-card (%{count})"
-          short_label: Gift card
-          title: Refunded to gift card balance
-          description: These refunds went to your Amazon balance instead of a card.
+          short_label: Balance or points
+          title: Refunded to balance or points
+          description: These refunds went to your Amazon gift card balance, store card points or a voucher instead of a card.
         pending:
           short: "Pending (%{count})"
           short_label: Pending
