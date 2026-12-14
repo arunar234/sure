@@ -114,4 +114,23 @@ void main() {
     expect(jsonDecode(requests.single.body), {'plaid_item_id': 'p1'});
     expect(find.text('Fidelity updated. Syncing now.'), findsOneWidget);
   });
+
+  testWidgets('adds a new card to an existing connection', (tester) async {
+    final requests = <http.Request>[];
+    final client = MockClient((r) async {
+      requests.add(r);
+      return http.Response(jsonEncode({'url': 'https://auditor.example/mobile/plaid_link?token=abc'}), 201);
+    });
+    final link = PlaidLinkService(client: client, browser: (_) async => 'auditor-app://plaid-link?status=success&name=Robinhood');
+    await tester.pumpWidget(MaterialApp(
+      theme: SureTheme.light,
+      home: BankConnectionScreen(connection: BankConnection.fromJson(fidelity()), service: BankConnectionsService(client: client), accessTokenLoader: () async => 't', plaidLink: link),
+    ));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Add new accounts'));
+    await tester.pumpAndSettle();
+
+    expect(jsonDecode(requests.single.body), {'plaid_item_id': 'p1', 'add_accounts': true});
+  });
 }

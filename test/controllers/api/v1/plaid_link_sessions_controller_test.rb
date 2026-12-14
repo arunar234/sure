@@ -28,6 +28,13 @@ class Api::V1::PlaidLinkSessionsControllerTest < ActionDispatch::IntegrationTest
     assert PlaidLinkHandoff.find(token).update?
   end
 
+  test "returns a link to add accounts to a connection" do
+    post api_v1_plaid_link_sessions_url, params: { plaid_item_id: plaid_items(:one).id, add_accounts: true }, headers: api_headers(@write_key), as: :json
+
+    token = Rack::Utils.parse_query(URI.parse(response.parsed_body["url"]).query)["token"]
+    assert PlaidLinkHandoff.find(token).add_accounts?
+  end
+
   test "can't update another family's connection" do
     other = families(:empty).plaid_items.create!(name: "Other", plaid_id: "item_other", access_token: "tok")
 

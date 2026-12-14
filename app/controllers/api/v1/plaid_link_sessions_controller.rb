@@ -3,6 +3,7 @@
 # POST /api/v1/plaid_link_sessions
 #   { accountable_type: "CreditCard" }  connect a new bank
 #   { plaid_item_id: "..." }            reconnect, or share more data with, a connection
+#   { plaid_item_id: "...", add_accounts: true }  pick accounts opened since connecting
 # Returns { url } for the app to open in an in-app browser (MobilePlaidLinksController).
 class Api::V1::PlaidLinkSessionsController < Api::V1::BaseController
   before_action -> { authorize_scope!(:read_write) }
@@ -20,7 +21,8 @@ class Api::V1::PlaidLinkSessionsController < Api::V1::BaseController
       return render json: { error: "unavailable", message: "Plaid isn't set up on this server." }, status: :unprocessable_entity
     end
 
-    token = PlaidLinkHandoff.issue(user: user, accountable_type: handoff.accountable_type, plaid_item: item)
+    add_accounts = ActiveModel::Type::Boolean.new.cast(params[:add_accounts]) == true
+    token = PlaidLinkHandoff.issue(user: user, accountable_type: handoff.accountable_type, plaid_item: item, add_accounts: add_accounts)
     render json: { url: mobile_plaid_link_url(token: token), expires_in: PlaidLinkHandoff::LIFETIME.to_i }, status: :created
   end
 end

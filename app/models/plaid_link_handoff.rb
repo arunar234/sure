@@ -8,8 +8,10 @@ class PlaidLinkHandoff
 
   attr_reader :user, :accountable_type, :plaid_item
 
-  def self.issue(user:, accountable_type: nil, plaid_item: nil)
-    data = { "u" => user.id, "t" => accountable_type, "i" => plaid_item&.id }.compact
+  # add_accounts: in update mode, let the person pick accounts opened since
+  # they first connected (a new card at the same bank).
+  def self.issue(user:, accountable_type: nil, plaid_item: nil, add_accounts: false)
+    data = { "u" => user.id, "t" => accountable_type, "i" => plaid_item&.id, "a" => (add_accounts && plaid_item ? true : nil) }.compact
     verifier.generate(data, expires_in: LIFETIME, purpose: PURPOSE)
   end
 
@@ -24,17 +26,22 @@ class PlaidLinkHandoff
     item = data["i"] && user.family.plaid_items.find_by(id: data["i"])
     return nil if data["i"] && item.nil?
 
-    new(user: user, accountable_type: data["t"], plaid_item: item)
+    new(user: user, accountable_type: data["t"], plaid_item: item, add_accounts: data["a"] == true)
   end
 
   def self.verifier
     Rails.application.message_verifier(PURPOSE)
   end
 
-  def initialize(user:, accountable_type:, plaid_item:)
+  def initialize(user:, accountable_type:, plaid_item:, add_accounts: false)
     @user = user
     @accountable_type = accountable_type.presence_in(ACCOUNTABLE_TYPES) || "Depository"
     @plaid_item = plaid_item
+    @add_accounts = add_accounts && plaid_item.present?
+  end
+
+  def add_accounts?
+    @add_accounts
   end
 
   def update?

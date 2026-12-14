@@ -19,6 +19,23 @@ class MobilePlaidLinksControllerTest < ActionDispatch::IntegrationTest
     assert_equal "1", cookies[:mobile_plaid_link]
   end
 
+  test "adding accounts asks Plaid to let you pick new ones" do
+    PlaidItem.any_instance.expects(:get_update_link_token).with { |args| args[:account_selection_enabled] == true }.returns("link-update")
+
+    get mobile_plaid_link_url(token: PlaidLinkHandoff.issue(user: @user, plaid_item: plaid_items(:one), add_accounts: true))
+
+    assert_response :success
+    assert_includes response.body, "link-update"
+  end
+
+  test "an update without adding accounts keeps the same accounts" do
+    PlaidItem.any_instance.expects(:get_update_link_token).with { |args| args[:account_selection_enabled] == false }.returns("link-update")
+
+    get mobile_plaid_link_url(token: PlaidLinkHandoff.issue(user: @user, plaid_item: plaid_items(:one)))
+
+    assert_response :success
+  end
+
   test "an expired or forged pass says so" do
     get mobile_plaid_link_url(token: "forged")
     assert_response :gone

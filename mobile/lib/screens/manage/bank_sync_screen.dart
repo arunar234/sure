@@ -227,12 +227,13 @@ class _BankConnectionScreenState extends State<BankConnectionScreen> {
 
   bool get _inAppLink => _c.providerType == 'PlaidItem' && (PlaidLinkService.isSupported || widget.plaidLink != null);
 
-  /// Reconnect, or share more data: Plaid's update mode for this connection.
-  Future<void> _updateInPlaid() async {
+  /// Reconnect, share more data, or pick new accounts: Plaid's update mode
+  /// for this connection.
+  Future<void> _updateInPlaid({bool addAccounts = false}) async {
     final token = await _token();
     if (token == null || !mounted) return;
     setState(() => _busy = true);
-    final outcome = await (widget.plaidLink ?? PlaidLinkService()).run(accessToken: token, plaidItemId: _c.id);
+    final outcome = await (widget.plaidLink ?? PlaidLinkService()).run(accessToken: token, plaidItemId: _c.id, addAccounts: addAccounts);
     if (!mounted) return;
     setState(() => _busy = false);
     showPlaidOutcome(context, outcome, added: false);
@@ -289,6 +290,24 @@ class _BankConnectionScreenState extends State<BankConnectionScreen> {
                   label: const Text('Share more data'),
                   onPressed: _busy ? null : (_inAppLink ? _updateInPlaid : () => _openWeb('/plaid_items/${c.id}/edit')),
                 ),
+              ]),
+            ),
+          ],
+          if (_inAppLink) ...[
+            const SizedBox(height: 12),
+            V2Card(
+              onTap: _busy ? null : () => _updateInPlaid(addAccounts: true),
+              padding: const EdgeInsets.all(14),
+              child: Row(children: [
+                Expanded(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    const Text('Add new accounts', style: TextStyle(fontSize: 15.5)),
+                    Text('Opened a new card or account at ${c.institution}? Pick it in Plaid and it joins this connection.',
+                        style: TextStyle(fontSize: 13, color: V2.subtle(context))),
+                  ]),
+                ),
+                const SizedBox(width: 10),
+                Icon(Icons.playlist_add, color: V2.accent(context)),
               ]),
             ),
           ],

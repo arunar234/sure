@@ -41,11 +41,17 @@ class PlaidLinkService {
 
   /// [accountableType] connects a new bank (Depository, CreditCard, Investment,
   /// Loan); [plaidItemId] reconnects or widens an existing connection.
-  Future<PlaidLinkOutcome> run({required String accessToken, String? accountableType, String? plaidItemId}) async {
+  /// [addAccounts] with [plaidItemId] lets the person pick accounts opened
+  /// since they first connected, like a new card at the same bank.
+  Future<PlaidLinkOutcome> run({required String accessToken, String? accountableType, String? plaidItemId, bool addAccounts = false}) async {
     final res = await _client
         .post(Uri.parse('${ApiConfig.baseUrl}/api/v1/plaid_link_sessions'),
             headers: {...ApiConfig.getAuthHeaders(accessToken), 'Content-Type': 'application/json'},
-            body: jsonEncode({if (accountableType != null) 'accountable_type': accountableType, if (plaidItemId != null) 'plaid_item_id': plaidItemId}))
+            body: jsonEncode({
+              if (accountableType != null) 'accountable_type': accountableType,
+              if (plaidItemId != null) 'plaid_item_id': plaidItemId,
+              if (addAccounts) 'add_accounts': true,
+            }))
         .timeout(const Duration(seconds: 30));
     if (res.statusCode != 201) {
       String message = "Couldn't start Plaid (server said ${res.statusCode}).";

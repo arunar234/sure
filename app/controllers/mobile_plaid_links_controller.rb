@@ -72,7 +72,8 @@ class MobilePlaidLinksController < ApplicationController
 
     def link_token
       if @handoff.update?
-        @handoff.plaid_item.get_update_link_token(webhooks_url: plaid_us_webhooks_url, redirect_url: accounts_url)
+        @handoff.plaid_item.get_update_link_token(webhooks_url: plaid_us_webhooks_url, redirect_url: accounts_url,
+                                                  account_selection_enabled: @handoff.add_accounts? && @handoff.plaid_item.us?)
       else
         @handoff.family.get_link_token(webhooks_url: plaid_us_webhooks_url, redirect_url: accounts_url,
                                        accountable_type: @handoff.accountable_type, region: :us)
