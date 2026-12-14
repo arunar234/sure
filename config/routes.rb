@@ -744,6 +744,7 @@ Rails.application.routes.draw do
   # return resumes Link here instead of opening the accounts page.
   get "mobile/plaid_link", to: "mobile_plaid_links#show", as: :mobile_plaid_link
   post "mobile/plaid_link/complete", to: "mobile_plaid_links#complete", as: :complete_mobile_plaid_link
+  post "mobile/plaid_link/exit", to: "mobile_plaid_links#record_exit", as: :exit_mobile_plaid_link
   get "accounts", to: "mobile_plaid_links#oauth", as: :mobile_plaid_link_oauth,
                   constraints: ->(request) { request.query_parameters["oauth_state_id"].present? && request.cookies["mobile_plaid_link"].present? }
 

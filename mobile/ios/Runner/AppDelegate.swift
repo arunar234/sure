@@ -25,7 +25,8 @@ import UIKit
 /// Opens a page in a secure in-app browser (ASWebAuthenticationSession) that
 /// closes itself when the page navigates to `callbackScheme://…`. Used for
 /// Plaid Link: Flutter calls `start` with `{url, callbackScheme}` and gets the
-/// callback URL back, or `null` if the person closed the sheet.
+/// callback URL back, or `null` if the person closed the sheet. With
+/// `ephemeral`, the sheet keeps no cookies from Safari or earlier runs.
 final class WebAuthPlugin: NSObject, ASWebAuthenticationPresentationContextProviding {
   private var session: ASWebAuthenticationSession?
 
@@ -55,8 +56,9 @@ final class WebAuthPlugin: NSObject, ASWebAuthenticationPresentationContextProvi
       }
     }
     session.presentationContextProvider = self
-    // Share Safari's cookies so a bank that remembers this device still does.
-    session.prefersEphemeralWebBrowserSession = false
+    // A new bank starts from a clean browser, so Plaid and the last bank's
+    // sign-in aren't remembered; fixing a connection may reuse Safari's.
+    session.prefersEphemeralWebBrowserSession = (args["ephemeral"] as? Bool) ?? false
     self.session = session
     if !session.start() {
       self.session = nil

@@ -63,6 +63,7 @@ void main() {
   testWidgets('adds a credit card through Plaid Link and refreshes the list', (tester) async {
     final requests = <http.Request>[];
     String? opened;
+    bool? freshBrowser;
     var connections = [fidelity()];
     final client = MockClient((r) async {
       requests.add(r);
@@ -71,8 +72,9 @@ void main() {
       }
       return http.Response(jsonEncode({'data': connections}), 200);
     });
-    final link = PlaidLinkService(client: client, browser: (url) async {
+    final link = PlaidLinkService(client: client, browser: (url, {required fresh}) async {
       opened = url;
+      freshBrowser = fresh;
       connections = [fidelity(), {...fidelity(), 'id': 'p2', 'name': 'Synchrony', 'institution': {'name': 'Synchrony'}}];
       return 'auditor-app://plaid-link?status=success&name=Synchrony';
     });
@@ -90,6 +92,7 @@ void main() {
     final session = requests.singleWhere((r) => r.url.path == '/api/v1/plaid_link_sessions');
     expect(jsonDecode(session.body), {'accountable_type': 'CreditCard'});
     expect(opened, 'https://auditor.example/mobile/plaid_link?token=abc');
+    expect(freshBrowser, isTrue);
     expect(find.text('Synchrony connected. Accounts appear in a minute or two.'), findsOneWidget);
     expect(find.text('Synchrony'), findsOneWidget);
   });
@@ -100,7 +103,7 @@ void main() {
       requests.add(r);
       return http.Response(jsonEncode({'url': 'https://auditor.example/mobile/plaid_link?token=abc'}), 201);
     });
-    final link = PlaidLinkService(client: client, browser: (_) async => 'auditor-app://plaid-link?status=success&name=Fidelity');
+    final link = PlaidLinkService(client: client, browser: (_, {required fresh}) async => 'auditor-app://plaid-link?status=success&name=Fidelity');
     final broken = BankConnection.fromJson({...fidelity(), 'requires_update': true});
     await tester.pumpWidget(MaterialApp(
       theme: SureTheme.light,
@@ -121,7 +124,7 @@ void main() {
       requests.add(r);
       return http.Response(jsonEncode({'url': 'https://auditor.example/mobile/plaid_link?token=abc'}), 201);
     });
-    final link = PlaidLinkService(client: client, browser: (_) async => 'auditor-app://plaid-link?status=success&name=Robinhood');
+    final link = PlaidLinkService(client: client, browser: (_, {required fresh}) async => 'auditor-app://plaid-link?status=success&name=Robinhood');
     await tester.pumpWidget(MaterialApp(
       theme: SureTheme.light,
       home: BankConnectionScreen(connection: BankConnection.fromJson(fidelity()), service: BankConnectionsService(client: client), accessTokenLoader: () async => 't', plaidLink: link),

@@ -92,7 +92,24 @@
         const config = {
           token: state.linkToken,
           onSuccess: (publicToken, metadata) => complete(publicToken, metadata),
-          onExit: (err) => backToApp(err ? "error" : "cancelled", err ? { message: err.display_message || err.error_message || "" } : {})
+          onExit: async (err, metadata) => {
+            if (err) {
+              try {
+                await fetch("<%= exit_mobile_plaid_link_path %>", {
+                  method: "POST",
+                  headers: { "Content-Type": "application/json" },
+                  body: JSON.stringify({ token: state.handoff, error: err, metadata: {
+                    status: metadata?.status, link_session_id: metadata?.link_session_id, request_id: metadata?.request_id,
+                    institution: metadata?.institution
+                  } })
+                });
+              } catch (_) {}
+              const bank = metadata?.institution?.name;
+              const reason = err.display_message || err.error_message || "Plaid couldn't connect.";
+              return backToApp("error", { message: (bank ? bank + ": " : "") + reason, code: err.error_code || "" });
+            }
+            backToApp("cancelled");
+          }
         };
         if (resume) config.receivedRedirectUri = window.location.href;
         Plaid.create(config).open();

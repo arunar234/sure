@@ -28,12 +28,12 @@ class PlaidLinkOutcome {
 /// Plaid page, which opens in a secure in-app browser and comes back through
 /// the auditor-app:// scheme when Plaid is done.
 class PlaidLinkService {
-  PlaidLinkService({http.Client? client, Future<String?> Function(String url)? browser})
+  PlaidLinkService({http.Client? client, Future<String?> Function(String url, {required bool fresh})? browser})
       : _client = client ?? http.Client(),
         _browser = browser ?? _openSecureBrowser;
 
   final http.Client _client;
-  final Future<String?> Function(String url) _browser;
+  final Future<String?> Function(String url, {required bool fresh}) _browser;
 
   static const _channel = MethodChannel('auditor/web_auth');
   static const callbackScheme = 'auditor-app';
@@ -63,12 +63,13 @@ class PlaidLinkService {
     }
     final url = (jsonDecode(res.body) as Map)['url'].toString();
     try {
-      return PlaidLinkOutcome.fromCallback(await _browser(url));
+      // A new bank gets a clean browser, so the last bank's sign-in isn't reused.
+      return PlaidLinkOutcome.fromCallback(await _browser(url, fresh: plaidItemId == null));
     } on PlatformException catch (e) {
       return PlaidLinkOutcome('error', message: e.message ?? "Couldn't open the sign-in sheet.");
     }
   }
 
-  static Future<String?> _openSecureBrowser(String url) =>
-      _channel.invokeMethod<String>('start', {'url': url, 'callbackScheme': callbackScheme});
+  static Future<String?> _openSecureBrowser(String url, {required bool fresh}) =>
+      _channel.invokeMethod<String>('start', {'url': url, 'callbackScheme': callbackScheme, 'ephemeral': fresh});
 }

@@ -100,6 +100,21 @@ class MobilePlaidLinksControllerTest < ActionDispatch::IntegrationTest
     assert_equal "ok", response.parsed_body["status"]
   end
 
+  test "records why Link exited" do
+    assert_difference "DebugLogEntry.count", 1 do
+      post exit_mobile_plaid_link_url, params: {
+        token: PlaidLinkHandoff.issue(user: @user),
+        error: { error_type: "INSTITUTION_ERROR", error_code: "INSTITUTION_NOT_RESPONDING", display_message: "Try later" },
+        metadata: { status: "institution_not_responding", link_session_id: "ls-1", institution: { name: "Amazon.com Store Card", institution_id: "ins_9" } }
+      }, as: :json
+    end
+
+    assert_response :no_content
+    entry = DebugLogEntry.order(:created_at).last
+    assert_equal "INSTITUTION_NOT_RESPONDING", entry.metadata["error_code"]
+    assert_equal "Amazon.com Store Card", entry.metadata["institution"]
+  end
+
   test "a pass can't be used to complete without its token" do
     post complete_mobile_plaid_link_url, params: { token: "nope", public_token: "x" }, as: :json
     assert_response :gone

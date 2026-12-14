@@ -10,10 +10,10 @@ class MobilePlaidLinksController < ApplicationController
 
   skip_authentication
   skip_before_action :set_default_chat, raise: false
-  skip_forgery_protection only: :complete
+  skip_forgery_protection only: %i[complete record_exit]
   layout false
 
-  before_action :load_handoff, only: %i[show complete]
+  before_action :load_handoff, only: %i[show complete record_exit]
 
   def show
     @link_token = link_token
@@ -49,6 +49,29 @@ class MobilePlaidLinksController < ApplicationController
     render json: { status: "ok", name: name }
   rescue Plaid::ApiError => e
     render json: { status: "error", message: friendly_error(e) }, status: :bad_gateway
+  end
+
+  # Link closed with an error: keep Plaid's reason, so a bank that won't
+  # connect can be looked up by its error code and Link session.
+  def record_exit
+    error = params.permit(error: {}).fetch(:error, {}).to_h
+    metadata = params.permit(metadata: {}).fetch(:metadata, {}).to_h
+    DebugLogEntry.capture(
+      category: "provider_auth",
+      level: "warn",
+      message: "Plaid Link exited: #{error["error_code"].presence || metadata["status"].presence || "cancelled"}",
+      source: "MobilePlaidLinksController#record_exit",
+      provider_key: "plaid",
+      family: @handoff.family,
+      user: @handoff.user,
+      metadata: {
+        error_type: error["error_type"], error_code: error["error_code"], error_message: error["error_message"],
+        display_message: error["display_message"], status: metadata["status"],
+        institution: metadata.dig("institution", "name"), institution_id: metadata.dig("institution", "institution_id"),
+        link_session_id: metadata["link_session_id"], request_id: metadata["request_id"]
+      }.compact
+    )
+    head :no_content
   end
 
   private
