@@ -739,6 +739,14 @@ Rails.application.routes.draw do
     end
   end
 
+  # The iPhone app's Plaid Link (MobilePlaidLinksController). An OAuth bank returns
+  # to /accounts, the registered redirect URI; with the app's cookie set, that
+  # return resumes Link here instead of opening the accounts page.
+  get "mobile/plaid_link", to: "mobile_plaid_links#show", as: :mobile_plaid_link
+  post "mobile/plaid_link/complete", to: "mobile_plaid_links#complete", as: :complete_mobile_plaid_link
+  get "accounts", to: "mobile_plaid_links#oauth", as: :mobile_plaid_link_oauth,
+                  constraints: ->(request) { request.query_parameters["oauth_state_id"].present? && request.cookies["mobile_plaid_link"].present? }
+
   resources :accounts, only: %i[index new show destroy], shallow: true do
     member do
       post :sync
@@ -900,6 +908,7 @@ Rails.application.routes.draw do
       resources :push_subscriptions, only: [ :create, :destroy ]
       resource :family_settings, only: [ :show, :update ], controller: :family_settings
       resources :metal_items, only: [ :index, :create, :update, :destroy ]
+      resources :plaid_link_sessions, only: :create
       post :sync, to: "sync#create", as: :sync_job
       resources :syncs, only: [ :index, :show ] do
         get :latest, on: :collection

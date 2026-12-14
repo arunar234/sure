@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="light dark">
+  <title>Connect a bank</title>
+  <style>
+    body { font: 16px -apple-system, system-ui, sans-serif; margin: 0; min-height: 100vh; display: grid; place-items: center; text-align: center; padding: 24px; box-sizing: border-box; }
+    p { color: #6b6b6b; max-width: 320px; margin: 8px auto; }
+    button { font: inherit; padding: 12px 20px; border-radius: 12px; border: 0; background: #111; color: #fff; margin: 6px; }
+    button.secondary { background: transparent; color: inherit; border: 1px solid #8884; }
+    @media (prefers-color-scheme: dark) { body { background: #000; color: #fff; } button { background: #fff; color: #000; } }
+  </style>
+</head>
+<body>
+  <main>
+    <h2 id="title"><%= @error ? "Couldn't open Plaid" : "Opening Plaid…" %></h2>
+    <p id="message"><%= @error %></p>
+    <div id="actions"></div>
+  </main>
+  <script>
+    (() => {
+      const KEY = "auditorPlaidLink";
+      const error = <%= raw((@error || "").to_json) %>;
+      const resume = <%= @resume ? "true" : "false" %>;
+      const title = document.getElementById("title");
+      const message = document.getElementById("message");
+      const actions = document.getElementById("actions");
+
+      const backToApp = (status, extra = {}) => {
+        sessionStorage.removeItem(KEY);
+        const query = new URLSearchParams({ status, ...extra });
+        window.location.href = "auditor-app://plaid-link?" + query.toString();
+      };
+      const show = (heading, text, buttons = []) => {
+        title.textContent = heading;
+        message.textContent = text || "";
+        actions.replaceChildren(...buttons.map(([label, onClick, secondary]) => {
+          const b = document.createElement("button");
+          b.textContent = label;
+          if (secondary) b.className = "secondary";
+          b.onclick = onClick;
+          return b;
+        }));
+      };
+
+      if (error) {
+        show("Couldn't open Plaid", error, [["Back to the app", () => backToApp("error", { message: error })]]);
+        return;
+      }
+
+      let state;
+      if (resume) {
+        state = JSON.parse(sessionStorage.getItem(KEY) || "null");
+        if (!state) {
+          show("Couldn't finish", "The bank sent you back, but this browser lost track of the connection. Start again from the app.",
+               [["Back to the app", () => backToApp("error", { message: "Start again from the app." })]]);
+          return;
+        }
+      } else {
+        state = { linkToken: <%= raw(@link_token.to_json) %>, handoff: <%= raw(@token.to_json) %>, update: <%= @handoff&.update? ? "true" : "false" %> };
+        sessionStorage.setItem(KEY, JSON.stringify(state));
+      }
+
+      const complete = async (publicToken, metadata, confirmDuplicate = false) => {
+        show("Connecting…", "Saving your connection.");
+        try {
+          const response = await fetch("<%= complete_mobile_plaid_link_path %>", {
+            method: "POST",
+            headers: { "Content-Type": "application/json", Accept: "application/json" },
+            body: JSON.stringify({ token: state.handoff, public_token: publicToken, metadata, confirm_duplicate: confirmDuplicate ? "1" : "0" })
+          });
+          const reply = await response.json();
+          if (reply.status === "ok") return backToApp("success", { name: reply.name || "" });
+          if (reply.status === "duplicate") {
+            return show("Already connected", `You already have ${reply.names.join(", ")} connected. Connecting it again uses another Plaid connection.`, [
+              ["Connect anyway", () => complete(publicToken, metadata, true)],
+              ["Cancel", () => backToApp("cancelled"), true]
+            ]);
+          }
+          show("Couldn't connect", reply.message || "Something went wrong.", [["Back to the app", () => backToApp("error", { message: reply.message || "" })]]);
+        } catch (e) {
+          show("Couldn't connect", "Couldn't reach Auditor. Check your connection.", [["Try again", () => complete(publicToken, metadata, confirmDuplicate)]]);
+        }
+      };
+
+      const script = document.createElement("script");
+      script.src = "https://cdn.plaid.com/link/v2/stable/link-initialize.js";
+      script.onerror = () => show("Couldn't open Plaid", "Plaid didn't load. Check your connection.", [["Back to the app", () => backToApp("error")]]);
+      script.onload = () => {
+        const config = {
+          token: state.linkToken,
+          onSuccess: (publicToken, metadata) => complete(publicToken, metadata),
+          onExit: (err) => backToApp(err ? "error" : "cancelled", err ? { message: err.display_message || err.error_message || "" } : {})
+        };
+        if (resume) config.receivedRedirectUri = window.location.href;
+        Plaid.create(config).open();
+      };
+      document.head.appendChild(script);
+    })();
+  </script>
+</body>
+</html>
