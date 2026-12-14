@@ -8,6 +8,7 @@ import '../../providers/auth_provider.dart';
 import '../../services/api_config.dart';
 import '../../services/bank_connections_service.dart';
 import '../../services/bank_sync_service.dart';
+import '../../services/plaid_link_service.dart';
 import '../../v2/ui.dart';
 
 String scheduleLabel(int? minutes) => switch (minutes) {
@@ -29,9 +30,10 @@ String _ago(DateTime? t) {
 /// Settings › Bank sync: every bank connection with its status and schedule,
 /// and syncing everything now.
 class BankSyncScreen extends StatefulWidget {
-  const BankSyncScreen({super.key, this.service, this.accessTokenLoader});
+  const BankSyncScreen({super.key, this.service, this.accessTokenLoader, this.plaidLink});
   final BankConnectionsService? service;
   final Future<String?> Function()? accessTokenLoader;
+  final PlaidLinkService? plaidLink;
 
   @override
   State<BankSyncScreen> createState() => _BankSyncScreenState();
@@ -62,6 +64,36 @@ class _BankSyncScreenState extends State<BankSyncScreen> {
     }
   }
 
+  Future<void> _addBank() async {
+    final type = await showModalBottomSheet<String>(
+      context: context,
+      showDragHandle: true,
+      builder: (ctx) => SafeArea(
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          const ListTile(title: Text('What are you connecting?', style: TextStyle(fontWeight: FontWeight.w600))),
+          for (final t in addBankTypes)
+            ListTile(leading: Icon(t.$3), title: Text(t.$2), onTap: () => Navigator.pop(ctx, t.$1)),
+        ]),
+      ),
+    );
+    if (type == null || !mounted) return;
+    final token = await _token();
+    if (token == null || !mounted) return;
+    final outcome = await (widget.plaidLink ?? PlaidLinkService()).run(accessToken: token, accountableType: type);
+    if (!mounted) return;
+    showPlaidOutcome(context, outcome, added: true);
+    if (outcome.success) {
+      AccountsProvider? accounts;
+      try {
+        accounts = context.read<AccountsProvider>();
+      } on ProviderNotFoundException {
+        accounts = null; // opened outside the main app (tests)
+      }
+      await _load();
+      accounts?.fetchAccounts(accessToken: token, forceSync: true);
+    }
+  }
+
   Future<void> _syncAll() async {
     final token = await _token();
     if (token == null || !mounted) return;
@@ -84,7 +116,10 @@ class _BankSyncScreenState extends State<BankSyncScreen> {
   Widget build(BuildContext context) {
     final list = _connections;
     return Scaffold(
-      appBar: AppBar(title: const Text('Bank sync')),
+      appBar: AppBar(title: const Text('Bank sync'), actions: [
+        if (PlaidLinkService.isSupported || widget.plaidLink != null)
+          IconButton(tooltip: 'Add a bank', icon: const Icon(Icons.add), onPressed: _addBank),
+      ]),
       body: RefreshIndicator(
         onRefresh: _load,
         child: ListView(
@@ -111,7 +146,7 @@ class _BankSyncScreenState extends State<BankSyncScreen> {
             const V2Section('Connections'),
             if (_error != null) V2Message(_error!, isError: true),
             if (list == null && _error == null) const V2Message('Loading…'),
-            if (list != null && list.isEmpty) const V2Message('No bank connections. Link a bank from the web app.'),
+            if (list != null && list.isEmpty) const V2Message('No bank connections yet. Tap + to add one.'),
             if (list != null && list.isNotEmpty)
               V2Group(children: [
                 for (final c in list)
@@ -139,6 +174,10 @@ class _BankSyncScreenState extends State<BankSyncScreen> {
                     ),
                   ),
               ]),
+            if (PlaidLinkService.isSupported || widget.plaidLink != null) ...[
+              const SizedBox(height: 10),
+              OutlinedButton.icon(onPressed: _addBank, icon: const Icon(Icons.add), label: const Text('Add a bank or card')),
+            ],
             Padding(
               padding: const EdgeInsets.fromLTRB(4, 14, 4, 0),
               child: Text('Each sync imports what Plaid has collected from your bank, and Plaid is asked to re-check the bank about once an hour. Investment holdings (share counts) update about once a day, when the brokerage sends them to Plaid.',
@@ -153,10 +192,11 @@ class _BankSyncScreenState extends State<BankSyncScreen> {
 
 /// One connection: status, accounts, how often it syncs, sync now, reconnect.
 class BankConnectionScreen extends StatefulWidget {
-  const BankConnectionScreen({super.key, required this.connection, this.service, this.accessTokenLoader});
+  const BankConnectionScreen({super.key, required this.connection, this.service, this.accessTokenLoader, this.plaidLink});
   final BankConnection connection;
   final BankConnectionsService? service;
   final Future<String?> Function()? accessTokenLoader;
+  final PlaidLinkService? plaidLink;
 
   @override
   State<BankConnectionScreen> createState() => _BankConnectionScreenState();
@@ -184,6 +224,21 @@ class _BankConnectionScreenState extends State<BankConnectionScreen> {
       if (mounted) setState(() => _busy = false);
     }
   }
+
+  bool get _inAppLink => _c.providerType == 'PlaidItem' && (PlaidLinkService.isSupported || widget.plaidLink != null);
+
+  /// Reconnect, or share more data: Plaid's update mode for this connection.
+  Future<void> _updateInPlaid() async {
+    final token = await _token();
+    if (token == null || !mounted) return;
+    setState(() => _busy = true);
+    final outcome = await (widget.plaidLink ?? PlaidLinkService()).run(accessToken: token, plaidItemId: _c.id);
+    if (!mounted) return;
+    setState(() => _busy = false);
+    showPlaidOutcome(context, outcome, added: false);
+  }
+
+  void _openWeb(String path) => launchUrl(Uri.parse('${ApiConfig.baseUrl}$path'), mode: LaunchMode.externalApplication);
 
   @override
   Widget build(BuildContext context) {
@@ -214,13 +269,9 @@ class _BankConnectionScreenState extends State<BankConnectionScreen> {
           if (c.requiresUpdate) ...[
             const SizedBox(height: 10),
             FilledButton.icon(
-              icon: const Icon(Icons.open_in_new, size: 18),
-              label: const Text('Reconnect in the web app'),
-              onPressed: () => launchUrl(Uri.parse('${ApiConfig.baseUrl}/accounts'), mode: LaunchMode.externalApplication),
-            ),
-            Padding(
-              padding: const EdgeInsets.only(top: 6),
-              child: Text("Plaid's sign-in runs in Safari. Open Accounts there and choose Update on this connection.", style: TextStyle(fontSize: 12.5, color: V2.subtle(context))),
+              icon: Icon(_inAppLink ? Icons.login : Icons.open_in_new, size: 18),
+              label: Text(_inAppLink ? 'Sign in to ${c.institution} again' : 'Reconnect in the web app'),
+              onPressed: _busy ? null : (_inAppLink ? _updateInPlaid : () => _openWeb('/accounts')),
             ),
           ],
           if (c.missingDataProducts.isNotEmpty && c.providerType == 'PlaidItem') ...[
@@ -234,9 +285,9 @@ class _BankConnectionScreenState extends State<BankConnectionScreen> {
                     style: TextStyle(fontSize: 13, color: V2.subtle(context))),
                 const SizedBox(height: 10),
                 FilledButton.icon(
-                  icon: const Icon(Icons.open_in_new, size: 18),
+                  icon: Icon(_inAppLink ? Icons.add_link : Icons.open_in_new, size: 18),
                   label: const Text('Share more data'),
-                  onPressed: () => launchUrl(Uri.parse('${ApiConfig.baseUrl}/plaid_items/${c.id}/edit'), mode: LaunchMode.externalApplication),
+                  onPressed: _busy ? null : (_inAppLink ? _updateInPlaid : () => _openWeb('/plaid_items/${c.id}/edit')),
                 ),
               ]),
             ),
@@ -294,4 +345,25 @@ class _BankConnectionScreenState extends State<BankConnectionScreen> {
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
         child: Row(children: [Expanded(child: Text(label)), Text(value, style: TextStyle(color: V2.subtle(context)))]),
       );
+}
+
+
+/// Account types offered when adding a bank; the type picks what Plaid asks
+/// the bank for (transactions, card balances and limits, holdings, loans).
+const addBankTypes = [
+  ('Depository', 'Checking or savings', Icons.account_balance_outlined),
+  ('CreditCard', 'Credit card or store card', Icons.credit_card),
+  ('Investment', 'Brokerage, retirement or 401(k)', Icons.show_chart),
+  ('Loan', 'Mortgage or loan', Icons.home_outlined),
+];
+
+void showPlaidOutcome(BuildContext context, PlaidLinkOutcome outcome, {required bool added}) {
+  final text = switch (outcome.status) {
+    'success' => added
+        ? '${outcome.name ?? 'Bank'} connected. Accounts appear in a minute or two.'
+        : '${outcome.name ?? 'Connection'} updated. Syncing now.',
+    'cancelled' => 'Nothing changed.',
+    _ => outcome.message ?? "Plaid couldn't finish. Try again.",
+  };
+  ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
 }

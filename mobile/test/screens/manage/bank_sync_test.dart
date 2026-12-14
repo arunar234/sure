@@ -6,6 +6,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:sure_mobile/screens/manage/bank_sync_screen.dart';
 import 'package:sure_mobile/services/bank_connections_service.dart';
+import 'package:sure_mobile/services/plaid_link_service.dart';
 import 'package:sure_mobile/theme/sure_theme.dart';
 
 Map<String, dynamic> fidelity({int? interval = 15, bool failed = false}) => {
@@ -51,5 +52,66 @@ void main() {
     expect(sent.url.path, '/api/v1/provider_connections/p1/schedule');
     expect(sent.url.queryParameters['provider_type'], 'PlaidItem');
     expect(jsonDecode(sent.body), {'interval_minutes': 60});
+  });
+
+  test('reads how Plaid Link ended from the callback', () {
+    expect(PlaidLinkOutcome.fromCallback('auditor-app://plaid-link?status=success&name=Synchrony%20Bank').name, 'Synchrony Bank');
+    expect(PlaidLinkOutcome.fromCallback(null).status, 'cancelled');
+    expect(PlaidLinkOutcome.fromCallback('auditor-app://plaid-link?status=error&message=Bad').message, 'Bad');
+  });
+
+  testWidgets('adds a credit card through Plaid Link and refreshes the list', (tester) async {
+    final requests = <http.Request>[];
+    String? opened;
+    var connections = [fidelity()];
+    final client = MockClient((r) async {
+      requests.add(r);
+      if (r.url.path == '/api/v1/plaid_link_sessions') {
+        return http.Response(jsonEncode({'url': 'https://auditor.example/mobile/plaid_link?token=abc'}), 201);
+      }
+      return http.Response(jsonEncode({'data': connections}), 200);
+    });
+    final link = PlaidLinkService(client: client, browser: (url) async {
+      opened = url;
+      connections = [fidelity(), {...fidelity(), 'id': 'p2', 'name': 'Synchrony', 'institution': {'name': 'Synchrony'}}];
+      return 'auditor-app://plaid-link?status=success&name=Synchrony';
+    });
+    await tester.pumpWidget(MaterialApp(
+      theme: SureTheme.light,
+      home: BankSyncScreen(service: BankConnectionsService(client: client), accessTokenLoader: () async => 't', plaidLink: link),
+    ));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byTooltip('Add a bank'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Credit card or store card'));
+    await tester.pumpAndSettle();
+
+    final session = requests.singleWhere((r) => r.url.path == '/api/v1/plaid_link_sessions');
+    expect(jsonDecode(session.body), {'accountable_type': 'CreditCard'});
+    expect(opened, 'https://auditor.example/mobile/plaid_link?token=abc');
+    expect(find.text('Synchrony connected. Accounts appear in a minute or two.'), findsOneWidget);
+    expect(find.text('Synchrony'), findsOneWidget);
+  });
+
+  testWidgets('a connection that needs signing in again reconnects in the app', (tester) async {
+    final requests = <http.Request>[];
+    final client = MockClient((r) async {
+      requests.add(r);
+      return http.Response(jsonEncode({'url': 'https://auditor.example/mobile/plaid_link?token=abc'}), 201);
+    });
+    final link = PlaidLinkService(client: client, browser: (_) async => 'auditor-app://plaid-link?status=success&name=Fidelity');
+    final broken = BankConnection.fromJson({...fidelity(), 'requires_update': true});
+    await tester.pumpWidget(MaterialApp(
+      theme: SureTheme.light,
+      home: BankConnectionScreen(connection: broken, service: BankConnectionsService(client: client), accessTokenLoader: () async => 't', plaidLink: link),
+    ));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Sign in to Fidelity again'));
+    await tester.pumpAndSettle();
+
+    expect(jsonDecode(requests.single.body), {'plaid_item_id': 'p1'});
+    expect(find.text('Fidelity updated. Syncing now.'), findsOneWidget);
   });
 }
