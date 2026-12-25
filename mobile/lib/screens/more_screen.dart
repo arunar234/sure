@@ -3,7 +3,10 @@ import '../l10n/app_localizations.dart';
 import '../theme/sure_colors.dart';
 import '../theme/sure_tokens.dart';
 import '../v2/bills_screen.dart';
+import '../v2/goals_screen.dart';
 import '../v2/spending_screen.dart';
+import '../v2/tax_year_screen.dart';
+import '../v2/vesting_screen.dart';
 import '../widgets/sure_list_group.dart';
 import 'amazon_screen.dart';
 import 'budgets_screen.dart';
@@ -40,6 +43,13 @@ class MoreScreen extends StatelessWidget {
                   subtitle: 'Each category against what’s usual',
                   showChevron: true,
                   onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const SpendingScreen())),
+                ),
+                SureListRow(
+                  leading: _iconBadge(context, Icons.flag_outlined),
+                  title: 'Goals',
+                  subtitle: 'What you are saving toward',
+                  showChevron: true,
+                  onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const GoalsScreen())),
                 ),
                 SureListRow(
                   leading: _iconBadge(context, Icons.pie_chart_outline),
@@ -82,6 +92,20 @@ class MoreScreen extends StatelessWidget {
                       ),
                     );
                   },
+                ),
+                SureListRow(
+                  leading: _iconBadge(context, Icons.event_available),
+                  title: 'Stock vesting',
+                  subtitle: 'Coming vests and what they leave after tax',
+                  showChevron: true,
+                  onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const VestingScreen())),
+                ),
+                SureListRow(
+                  leading: _iconBadge(context, Icons.request_quote_outlined),
+                  title: 'Tax year',
+                  subtitle: 'Sales, income and an export for your return',
+                  showChevron: true,
+                  onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const TaxYearScreen())),
                 ),
                 SureListRow(
                   leading: _iconBadge(context, Icons.receipt_long),

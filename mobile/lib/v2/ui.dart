@@ -194,11 +194,12 @@ class V2Card extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final box = Container(
-      decoration: BoxDecoration(color: V2.card(context), borderRadius: BorderRadius.circular(V2.radius)),
+    // A Material, so list tiles inside can show their highlight.
+    final box = Material(
+      color: V2.card(context),
+      borderRadius: BorderRadius.circular(V2.radius),
       clipBehavior: Clip.antiAlias,
-      padding: padding,
-      child: child,
+      child: Padding(padding: padding, child: child),
     );
     return onTap == null ? box : V2Pressable(onTap: onTap, scale: 0.98, child: box);
   }
@@ -206,14 +207,18 @@ class V2Card extends StatelessWidget {
 
 /// Rows separated by hairlines inside one card.
 class V2Group extends StatelessWidget {
-  const V2Group({super.key, required this.children});
+  const V2Group({super.key, required this.children, this.indent = 62});
   final List<Widget> children;
+
+  /// Where the hairlines start: past the icon, or [plain] for rows without one.
+  final double indent;
+  static const double plain = 16;
 
   @override
   Widget build(BuildContext context) {
     final rows = <Widget>[];
     for (var i = 0; i < children.length; i++) {
-      if (i > 0) rows.add(Divider(height: 0.5, thickness: 0.5, indent: 62, color: V2.separator(context)));
+      if (i > 0) rows.add(Divider(height: 0.5, thickness: 0.5, indent: indent, color: V2.separator(context)));
       rows.add(children[i]);
     }
     return V2Card(child: Column(children: rows));

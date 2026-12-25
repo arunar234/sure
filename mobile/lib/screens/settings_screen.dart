@@ -29,6 +29,7 @@ import '../services/api_config.dart';
 import '../services/custom_proxy_headers_service.dart';
 import '../widgets/custom_proxy_headers_editor.dart';
 import '../l10n/app_localizations.dart';
+import '../v2/alerts_screen.dart';
 
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key});
@@ -607,6 +608,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
             subtitle: const Text('Connections, status, how often they sync'),
             trailing: const Icon(Icons.chevron_right),
             onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const BankSyncScreen())),
+          ),
+          ListTile(
+            leading: const Icon(Icons.notifications_outlined),
+            title: const Text('Alerts'),
+            subtitle: const Text('Notifications, and what is worth one'),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const AlertSettingsScreen())),
           ),
           ListTile(
             leading: const Icon(Icons.diamond_outlined),

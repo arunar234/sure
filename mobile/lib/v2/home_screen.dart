@@ -12,12 +12,31 @@ import '../screens/manage/bank_sync_screen.dart';
 import '../services/amazon_service.dart';
 import '../services/bank_connections_service.dart';
 import '../services/bank_sync_service.dart';
+import '../services/native_bridge.dart';
 import 'account_screen.dart';
+import 'alerts_screen.dart';
 import 'api.dart';
 import 'bills_screen.dart';
 import 'transaction_sheet.dart';
 import 'transfer_review_screen.dart';
 import 'ui.dart';
+
+/// What ios/AuditorWidget reads: net worth, how it moved, and what is due.
+Map<String, dynamic> widgetSnapshot({required List<SeriesPoint> series, required String period, required List<UpcomingItem> upcoming, required bool hidden}) {
+  // A widget is about 40 points wide per value at most, so 40 is plenty.
+  final step = (series.length / 40).ceil();
+  return {
+    'net_worth': series.last.value,
+    'change': series.last.value - series.first.value,
+    'period': period,
+    'hidden': hidden,
+    'updated_at': DateTime.now().millisecondsSinceEpoch / 1000,
+    'line': [for (var i = 0; i < series.length - 1; i += step) series[i].value, series.last.value],
+    'upcoming': [
+      for (final u in upcoming.take(3)) {'name': u.name, 'due': DateFormat('yyyy-MM-dd').format(u.due), if (u.amount != null) 'amount': u.amount},
+    ],
+  };
+}
 
 /// Home: net worth and its trend, problems that need you, things to review,
 /// accounts by type and the latest transactions. Shows saved balances at
@@ -57,6 +76,7 @@ class V2HomeScreenState extends State<V2HomeScreen> with WidgetsBindingObserver 
   bool _amazonSignedOut = false;
   List<BankConnection> _brokenConnections = const [];
   List<RecurringBill> _bills = const [];
+  int _unreadAlerts = 0;
   final Set<String> _expanded = {};
   DateTime? _lastBankSync;
   bool _bankSyncing = false;
@@ -119,6 +139,7 @@ class V2HomeScreenState extends State<V2HomeScreen> with WidgetsBindingObserver 
       api.transactions(perPage: 8).then((p) => _recent = p.items.where((t) => !t.splitParent && !(t.isConfirmedTransfer && t.signedCents > 0)).take(6).toList()).catchError((_) => _recent ?? const <FeedTransaction>[]),
       api.transactions(uncategorized: true, perPage: 1, startDate: since).then((p) => _uncategorized = p.totalCount).catchError((_) => _uncategorized ?? 0),
       api.recurring().then((b) => _bills = b).catchError((_) => _bills),
+      api.alerts().then((a) => _unreadAlerts = a.unread).catchError((_) => _unreadAlerts),
       api.pendingTransfers().then((p) => _transfersToConfirm = p.totalCount).catchError((_) => _transfersToConfirm ?? 0),
       AmazonService().fetch(accessToken: token).then((a) {
         _amazonSignedOut = a.autoSyncNeedsSignIn;
@@ -126,7 +147,25 @@ class V2HomeScreenState extends State<V2HomeScreen> with WidgetsBindingObserver 
       }).catchError((_) => _amazonAtRisk ?? 0),
       BankConnectionsService().list(accessToken: token).then((c) => _brokenConnections = c.where((x) => x.hasError).toList()).catchError((_) => _brokenConnections),
     ]);
-    if (mounted) setState(() {});
+    if (!mounted) return;
+    setState(() {});
+    _updateHomeScreen();
+  }
+
+  /// The app icon's badge and the Home Screen widget, which can only show what
+  /// the app last knew.
+  void _updateHomeScreen() {
+    if (!NativeBridge.isSupported) return;
+    NativeBridge.instance.setBadge(_unreadAlerts).ignore();
+    if (_series.isEmpty) return;
+    NativeBridge.instance
+        .saveWidget(widgetSnapshot(
+          series: _series,
+          period: _periods.firstWhere((p) => p.$1 == _period).$2,
+          upcoming: UpcomingItem.from(context.read<AccountsProvider>().accounts, _bills, withinDays: 30).where((u) => u.days >= 0).toList(),
+          hidden: context.read<PrivacyProvider>().hidden,
+        ))
+        .ignore();
   }
 
   Future<void> _loadSeries(AuditorApi api) async {
@@ -216,7 +255,18 @@ class V2HomeScreenState extends State<V2HomeScreen> with WidgetsBindingObserver 
             physics: const AlwaysScrollableScrollPhysics(),
             padding: const EdgeInsets.fromLTRB(V2.pad, 0, V2.pad, 32),
             children: [
-              const V2LargeTitle('Home'),
+              V2LargeTitle(
+                'Home',
+                trailing: IconButton(
+                  tooltip: _unreadAlerts == 0 ? 'Alerts' : 'Alerts, $_unreadAlerts new',
+                  onPressed: () => _open(const AlertsScreen()),
+                  icon: Badge(
+                    isLabelVisible: _unreadAlerts > 0,
+                    label: Text(_unreadAlerts > 99 ? '99+' : '$_unreadAlerts'),
+                    child: const Icon(Icons.notifications_none, size: 26),
+                  ),
+                ),
+              ),
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 4),
                 child: V2AnimatedText(

@@ -9,6 +9,7 @@ import '../providers/privacy_provider.dart';
 import 'account_screen.dart';
 import 'api.dart';
 import 'split_screen.dart';
+import 'transaction_extras.dart';
 import 'ui.dart';
 
 /// Asks for a category; null if dismissed.
@@ -22,21 +23,22 @@ Future<CategoryOption?> pickCategory(BuildContext context, AuditorApi api, {Stri
 
 /// Opens a transaction's details, where its category, tags and note can be
 /// changed, and it can be split, tracked as a bill or left out of budgets.
-Future<void> showTransactionSheet(BuildContext context, FeedTransaction t, {VoidCallback? onChanged}) {
+Future<void> showTransactionSheet(BuildContext context, FeedTransaction t, {VoidCallback? onChanged, AuditorApi? api}) {
   return showModalBottomSheet(
     context: context,
     isScrollControlled: true,
     useSafeArea: true,
     backgroundColor: V2.card(context),
     shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(16))),
-    builder: (_) => _TransactionSheet(t: t, onChanged: onChanged),
+    builder: (_) => _TransactionSheet(t: t, onChanged: onChanged, api: api),
   );
 }
 
 class _TransactionSheet extends StatefulWidget {
-  const _TransactionSheet({required this.t, this.onChanged});
+  const _TransactionSheet({required this.t, this.onChanged, this.api});
   final FeedTransaction t;
   final VoidCallback? onChanged;
+  final AuditorApi? api;
 
   @override
   State<_TransactionSheet> createState() => _TransactionSheetState();
@@ -52,6 +54,7 @@ class _TransactionSheetState extends State<_TransactionSheet> {
   bool _saving = false;
 
   Future<AuditorApi?> _api() async {
+    if (widget.api != null) return widget.api;
     final token = await context.read<AuthProvider>().getValidAccessToken();
     return token == null ? null : AuditorApi(token: token);
   }
@@ -272,6 +275,7 @@ class _TransactionSheetState extends State<_TransactionSheet> {
               ],
             ]),
           ),
+          TransactionExtrasView(transactionId: t.id, hidden: hidden, color: groupColor, canAdd: !part, api: widget.api),
           if (!part && !income && !t.isTransferLike) ...[
             const SizedBox(height: 14),
             _tracked

@@ -19,6 +19,19 @@ import UIKit
     if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "WebAuthPlugin") {
       WebAuthPlugin.register(with: registrar)
     }
+    if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "DevicePlugin") {
+      DevicePlugin.register(with: registrar)
+    }
+  }
+
+  override func application(_ application: UIApplication, didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data) {
+    super.application(application, didRegisterForRemoteNotificationsWithDeviceToken: deviceToken)
+    DevicePlugin.shared?.registered(deviceToken)
+  }
+
+  override func application(_ application: UIApplication, didFailToRegisterForRemoteNotificationsWithError error: Error) {
+    super.application(application, didFailToRegisterForRemoteNotificationsWithError: error)
+    DevicePlugin.shared?.registrationFailed(error)
   }
 }
 

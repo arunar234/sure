@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
 
@@ -221,6 +222,233 @@ class SplitPart {
   final double amount;
   final String? categoryId;
   final String? categoryName;
+}
+
+/// Something the server noticed: a big charge, a bill due, a broken connection.
+class AlertItem {
+  const AlertItem({required this.id, required this.kind, required this.title, required this.body, required this.createdAt, this.read = false, this.data = const {}});
+  final String id;
+  final String kind;
+  final String title;
+  final String body;
+  final DateTime createdAt;
+  final bool read;
+
+  /// transaction_id, account_id or destination: what to open.
+  final Map<String, String> data;
+
+  factory AlertItem.fromJson(Map<String, dynamic> j) => AlertItem(
+        id: j['id'].toString(),
+        kind: j['kind']?.toString() ?? '',
+        title: j['title']?.toString() ?? '',
+        body: j['body']?.toString() ?? '',
+        createdAt: DateTime.tryParse(j['created_at']?.toString() ?? '')?.toLocal() ?? DateTime.now(),
+        read: j['read_at'] != null,
+        data: {for (final e in ((j['data'] as Map?) ?? const {}).entries) if (e.value != null) e.key.toString(): e.value.toString()},
+      );
+}
+
+class AlertInbox {
+  const AlertInbox({required this.alerts, required this.unread, required this.settings, this.pushReady = false, this.pushRegistered = false});
+  final List<AlertItem> alerts;
+  final int unread;
+
+  /// Which kinds are on, and large_charge_over / low_balance_under in dollars.
+  final Map<String, dynamic> settings;
+
+  /// The server has the Apple key it needs to send notifications.
+  final bool pushReady;
+  final bool pushRegistered;
+
+  factory AlertInbox.fromJson(Map<String, dynamic> j) => AlertInbox(
+        alerts: AuditorApi._list(j['alerts']).map(AlertItem.fromJson).toList(),
+        unread: (j['unread'] as num?)?.toInt() ?? 0,
+        settings: ((j['settings'] as Map?) ?? const {}).cast<String, dynamic>(),
+        pushReady: j['push_ready'] == true,
+        pushRegistered: j['push_registered'] == true,
+      );
+}
+
+/// Part of a goal's money: an account, and how much of it counts (null = all).
+class GoalAccount {
+  const GoalAccount({required this.id, required this.name, this.balance, this.allocated});
+  final String id;
+  final String name;
+  final double? balance;
+  final double? allocated;
+}
+
+class Goal {
+  const Goal({required this.id, required this.name, required this.target, required this.saved, required this.percent, required this.state, required this.status, this.currency = 'USD', this.color, this.notes, this.targetDate, this.monthlyNeeded, this.monthlyPace = 0, this.accounts = const []});
+  final String id;
+  final String name;
+  final double target;
+  final double saved;
+  final int percent;
+
+  /// active, paused, completed or archived.
+  final String state;
+
+  /// What the server makes of the pace: on_track, behind, reached…
+  final String status;
+  final String currency;
+  final String? color;
+  final String? notes;
+  final DateTime? targetDate;
+  final double? monthlyNeeded;
+  final double monthlyPace;
+  final List<GoalAccount> accounts;
+
+  double get remaining => target > saved ? target - saved : 0;
+  bool get completed => state == 'completed';
+  bool get paused => state == 'paused';
+
+  factory Goal.fromJson(Map<String, dynamic> j) => Goal(
+        id: j['id'].toString(),
+        name: j['name']?.toString() ?? '',
+        target: _num(j['target_amount']) ?? 0,
+        saved: _num(j['saved']) ?? 0,
+        percent: _num(j['percent'])?.round() ?? 0,
+        state: j['state']?.toString() ?? 'active',
+        status: j['status']?.toString() ?? '',
+        currency: j['currency']?.toString() ?? 'USD',
+        color: j['color']?.toString(),
+        notes: j['notes']?.toString(),
+        targetDate: DateTime.tryParse(j['target_date']?.toString() ?? ''),
+        monthlyNeeded: _num(j['monthly_needed']),
+        monthlyPace: _num(j['monthly_pace']) ?? 0,
+        accounts: AuditorApi._list(j['accounts']).map((a) => GoalAccount(id: a['id'].toString(), name: a['name']?.toString() ?? '', allocated: _num(a['allocated']))).toList(),
+      );
+}
+
+double? _num(dynamic v) => v is num ? v.toDouble() : double.tryParse(v?.toString() ?? '');
+
+/// Shares that became, or will become, yours.
+class StockVest {
+  const StockVest({required this.id, required this.symbol, required this.date, required this.shares, required this.source, this.value, this.price, this.taxWithheld});
+  final String id;
+  final String symbol;
+  final DateTime date;
+  final double shares;
+
+  /// detected (from your brokerage), projected (from the pattern) or manual.
+  final String source;
+
+  /// Worth on the day, once vested.
+  final double? value;
+  final double? price;
+  final double? taxWithheld;
+
+  factory StockVest.fromJson(Map<String, dynamic> j) => StockVest(
+        id: j['id'].toString(),
+        symbol: j['symbol']?.toString() ?? '',
+        date: DateTime.tryParse(j['vests_on']?.toString() ?? '') ?? DateTime.now(),
+        shares: _num(j['shares']) ?? 0,
+        source: j['source']?.toString() ?? 'manual',
+        value: _num(j['value']),
+        price: _num(j['price']),
+        taxWithheld: _num(j['tax_withheld']),
+      );
+}
+
+class StockGrant {
+  const StockGrant({required this.symbol, required this.vests, this.price, this.priceDate, this.withholding = 0, this.withholdingKnown = false, this.unvested, this.canProject = false});
+  final String symbol;
+  final List<StockVest> vests;
+  final double? price;
+  final DateTime? priceDate;
+
+  /// The share of a vest held back for tax, from your last one when known.
+  final double withholding;
+  final bool withholdingKnown;
+  final double? unvested;
+  final bool canProject;
+
+  factory StockGrant.fromJson(Map<String, dynamic> j) => StockGrant(
+        symbol: j['symbol']?.toString() ?? '',
+        vests: AuditorApi._list(j['vests']).map(StockVest.fromJson).toList(),
+        price: _num(j['price']),
+        priceDate: DateTime.tryParse(j['price_date']?.toString() ?? ''),
+        withholding: _num(j['withholding_rate']) ?? 0,
+        withholdingKnown: j['withholding_known'] == true,
+        unvested: _num(j['unvested_shares']),
+        canProject: j['can_project'] == true,
+      );
+}
+
+class VestingPlan {
+  const VestingPlan({required this.today, required this.grants});
+  final DateTime today;
+  final List<StockGrant> grants;
+
+  factory VestingPlan.fromJson(Map<String, dynamic> j) => VestingPlan(
+        today: DateTime.tryParse(j['today']?.toString() ?? '') ?? DateTime.now(),
+        grants: AuditorApi._list(j['grants']).map(StockGrant.fromJson).toList(),
+      );
+}
+
+/// A calendar year's numbers for a tax return.
+class TaxYearSummary {
+  const TaxYearSummary(this._j);
+  final Map<String, dynamic> _j;
+
+  Map<String, dynamic> _m(String k) => (_j[k] as Map?)?.cast<String, dynamic>() ?? const {};
+  int get year => (_j['year'] as num).toInt();
+  List<({String id, String name, bool included})> get accounts =>
+      AuditorApi._list(_j['accounts']).map((a) => (id: a['id'].toString(), name: a['name']?.toString() ?? '', included: a['included'] == true)).toList();
+  int get sales => _num(_m('sales')['count'])?.toInt() ?? 0;
+  double get proceeds => _num(_m('sales')['proceeds']) ?? 0;
+  double get knownGain => _num(_m('sales')['known_gain']) ?? 0;
+
+  /// Sales whose purchase price the bank never gave.
+  int get unknownSales => _num(_m('sales')['unknown_count'])?.toInt() ?? 0;
+  double get unknownProceeds => _num(_m('sales')['unknown_proceeds']) ?? 0;
+  double get dividends => _num(_m('dividends')['total']) ?? 0;
+  double get interest => _num(_m('interest')['total']) ?? 0;
+  double get withheld => _num(_m('withheld')['total']) ?? 0;
+  int get vests => _num(_m('vests')['count'])?.toInt() ?? 0;
+  double get vestValue => _num(_m('vests')['value']) ?? 0;
+  double get vestTax => _num(_m('vests')['tax_withheld']) ?? 0;
+  double get tagged => _num(_m('tagged')['total']) ?? 0;
+  int get taggedCount => _num(_m('tagged')['count'])?.toInt() ?? 0;
+  List<({String name, double amount})> get spending =>
+      AuditorApi._list(_j['spending']).map((s) => (name: s['name']?.toString() ?? '', amount: _num(s['amount']) ?? 0)).toList();
+}
+
+/// A photo or PDF kept with a transaction.
+class Receipt {
+  const Receipt({required this.id, required this.filename, required this.contentType});
+  final String id;
+  final String filename;
+  final String contentType;
+  bool get isPdf => contentType == 'application/pdf';
+
+  factory Receipt.fromJson(Map<String, dynamic> j) => Receipt(id: j['id'].toString(), filename: j['filename']?.toString() ?? '', contentType: j['content_type']?.toString() ?? '');
+}
+
+/// The Amazon order behind a card charge.
+class ChargeOrder {
+  const ChargeOrder({required this.number, required this.items, this.orderedOn, this.total, this.wholeFoods = false});
+  final String number;
+  final DateTime? orderedOn;
+  final double? total;
+  final bool wholeFoods;
+  final List<({String title, String? imageUrl, double? price, String? status})> items;
+
+  factory ChargeOrder.fromJson(Map<String, dynamic> j) => ChargeOrder(
+        number: j['order_number']?.toString() ?? '',
+        orderedOn: DateTime.tryParse(j['ordered_on']?.toString() ?? ''),
+        total: _num(j['total']),
+        wholeFoods: j['whole_foods'] == true,
+        items: AuditorApi._list(j['items']).map((i) => (title: i['title']?.toString() ?? '', imageUrl: i['image_url']?.toString(), price: _num(i['price']), status: i['status']?.toString())).toList(),
+      );
+}
+
+/// What only one transaction's own page has.
+class TransactionExtras {
+  const TransactionExtras({this.receipts = const [], this.order});
+  final List<Receipt> receipts;
+  final ChargeOrder? order;
 }
 
 class Page<T> {
@@ -483,6 +711,113 @@ class AuditorApi {
 
   static String _d(DateTime d) =>
       '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+
+  // --- Alerts ----------------------------------------------------------------
+
+  Future<AlertInbox> alerts() async => AlertInbox.fromJson(await _get('/api/v1/alerts'));
+
+  /// Marks [ids] read, or everything.
+  Future<void> readAlerts([List<String>? ids]) => _send('POST', '/api/v1/alerts/read', {if (ids != null) 'ids': ids});
+
+  Future<Map<String, dynamic>> updateAlertSettings(Map<String, dynamic> changes) async =>
+      ((await _send('PATCH', '/api/v1/alerts/settings', {'settings': changes}))['settings'] as Map).cast<String, dynamic>();
+
+  /// Has the server send this phone's alerts to it; the registration's id.
+  Future<String> registerPush({required String token, required String environment, required String deviceKey}) async =>
+      (await _send('POST', '/api/v1/push_subscriptions', {'token': token, 'environment': environment, 'platform': 'ios', 'device_key': deviceKey}))['id'].toString();
+
+  Future<void> unregisterPush(String id) => _send('DELETE', '/api/v1/push_subscriptions/$id');
+
+  // --- Goals -----------------------------------------------------------------
+
+  Future<({List<Goal> goals, List<GoalAccount> accounts})> goals() async {
+    final body = await _get('/api/v1/goals');
+    return (
+      goals: _list(body['goals']).map(Goal.fromJson).toList(),
+      accounts: _list(body['accounts']).map((a) => GoalAccount(id: a['id'].toString(), name: a['name']?.toString() ?? '', balance: _num(a['balance']))).toList(),
+    );
+  }
+
+  /// Adds a goal, or changes the one with [id]. [accounts] maps each account
+  /// to how much of it counts; null counts all of it.
+  Future<void> saveGoal({String? id, required String name, required double target, DateTime? targetDate, String? color, String? notes, required Map<String, double?> accounts}) => _send(id == null ? 'POST' : 'PATCH', id == null ? '/api/v1/goals' : '/api/v1/goals/$id', {
+        'goal': {
+          'name': name,
+          'target_amount': target.toStringAsFixed(2),
+          'target_date': targetDate == null ? null : _d(targetDate),
+          if (color != null) 'color': color,
+          'notes': notes,
+          'account_ids': accounts.keys.toList(),
+          'allocations': {for (final e in accounts.entries) e.key: e.value?.toStringAsFixed(2)},
+        }
+      });
+
+  /// pause, resume, complete, reopen, archive or unarchive.
+  Future<void> changeGoal(String id, String event) => _send('POST', '/api/v1/goals/$id/transition', {'event': event});
+
+  Future<void> deleteGoal(String id) => _send('DELETE', '/api/v1/goals/$id');
+
+  // --- Stock vesting ---------------------------------------------------------
+
+  Future<VestingPlan> vesting() async => VestingPlan.fromJson(await _get('/api/v1/stock_vests'));
+
+  /// Schedules the unvested shares along the pattern of past vests.
+  Future<VestingPlan> projectVests(String symbol) async => VestingPlan.fromJson(await _send('POST', '/api/v1/stock_vests/project', {'symbol': symbol}));
+
+  Future<void> saveVest({String? id, required String symbol, required DateTime date, required double shares}) => _send(id == null ? 'POST' : 'PATCH', id == null ? '/api/v1/stock_vests' : '/api/v1/stock_vests/$id', {
+        'stock_vest': {'symbol': symbol, 'vests_on': _d(date), 'shares': shares}
+      });
+
+  Future<void> deleteVest(String id) => _send('DELETE', '/api/v1/stock_vests/$id');
+
+  // --- Tax year --------------------------------------------------------------
+
+  /// Without [accountIds], the taxable investment accounts.
+  Future<TaxYearSummary> taxYear(int year, {List<String>? accountIds}) async => TaxYearSummary(await _get(_taxPath(year, accountIds)));
+
+  /// The year as a zip of spreadsheets.
+  Future<Uint8List> taxExport(int year, {List<String>? accountIds}) => _bytes(_taxPath(year, accountIds, export: true));
+
+  /// Rails wants "account_ids[]" repeated; one blank means none of them.
+  static String _taxPath(int year, List<String>? ids, {bool export = false}) {
+    final query = ids == null ? '' : '?${(ids.isEmpty ? [''] : ids).map((id) => 'account_ids%5B%5D=$id').join('&')}';
+    return '/api/v1/tax_years/$year${export ? '/export' : ''}$query';
+  }
+
+  Future<Uint8List> _bytes(String path) async {
+    final res = await _client.get(Uri.parse('${ApiConfig.baseUrl}$path'), headers: ApiConfig.getAuthHeaders(token)).timeout(const Duration(seconds: 60));
+    if (res.statusCode != 200) throw ApiException(res.statusCode);
+    return res.bodyBytes;
+  }
+
+  // --- One transaction -------------------------------------------------------
+
+  Future<FeedTransaction> transaction(String id) async => FeedTransaction.fromJson(await _get('/api/v1/transactions/$id'));
+
+  Future<TransactionExtras> transactionExtras(String id) async {
+    final body = await _get('/api/v1/transactions/$id');
+    final order = body['amazon_order'];
+    return TransactionExtras(
+      receipts: _list(body['attachments']).map(Receipt.fromJson).toList(),
+      order: order is Map ? ChargeOrder.fromJson(order.cast<String, dynamic>()) : null,
+    );
+  }
+
+  Future<Receipt> addReceipt(String transactionId, String path) async {
+    final request = http.MultipartRequest('POST', Uri.parse('${ApiConfig.baseUrl}/api/v1/transactions/$transactionId/attachments'))
+      ..headers.addAll(ApiConfig.getAuthHeaders(token))
+      ..files.add(await http.MultipartFile.fromPath('file', path));
+    final res = await http.Response.fromStream(await _client.send(request).timeout(const Duration(seconds: 90)));
+    final reply = res.body.isEmpty ? null : jsonDecode(res.body);
+    if (res.statusCode != 201) throw ApiException(res.statusCode, reply is Map ? reply['message']?.toString() : null);
+    return Receipt.fromJson((reply as Map).cast<String, dynamic>());
+  }
+
+  /// The file itself, or a small picture of it.
+  Future<Uint8List> receiptBytes(String transactionId, String id, {bool thumbnail = false}) =>
+      _bytes('/api/v1/transactions/$transactionId/attachments/$id${thumbnail ? '?thumbnail=1' : ''}');
+
+  Future<void> deleteReceipt(String transactionId, String id) => _send('DELETE', '/api/v1/transactions/$transactionId/attachments/$id');
 
   /// Auto-matched transfer pairs waiting to be confirmed.
   Future<Page<PendingTransfer>> pendingTransfers({int page = 1}) async {

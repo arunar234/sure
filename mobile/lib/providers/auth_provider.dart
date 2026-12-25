@@ -6,6 +6,9 @@ import 'package:url_launcher/url_launcher.dart';
 import '../models/user.dart';
 import '../models/auth_tokens.dart';
 import '../models/sso_provider.dart';
+import '../services/native_bridge.dart';
+import '../services/push_service.dart';
+import '../v2/api.dart';
 import '../services/auth_service.dart';
 import '../services/device_service.dart';
 import '../services/api_config.dart';
@@ -553,6 +556,7 @@ class AuthProvider with ChangeNotifier {
   }
 
   Future<void> logout() async {
+    await _forgetPhone();
     await _authService.logout();
     _tokens = null;
     _user = null;
@@ -566,6 +570,18 @@ class AuthProvider with ChangeNotifier {
       await TelemetryService.instance.clearUser();
     });
     notifyListeners();
+  }
+
+  /// Stops notifications and clears the widget, while still signed in. Signing
+  /// out goes ahead even if the server can't be reached.
+  Future<void> _forgetPhone() async {
+    if (!NativeBridge.isSupported) return;
+    try {
+      await NativeBridge.instance.saveWidget(const {});
+      await NativeBridge.instance.setBadge(0);
+      final token = await getValidAccessToken();
+      if (token != null) await PushService.instance.disable(AuditorApi(token: token)).timeout(const Duration(seconds: 5));
+    } catch (_) {}
   }
 
   Future<bool>? _refreshInFlight;

@@ -3,6 +3,10 @@ import 'package:provider/provider.dart';
 
 import '../providers/auth_provider.dart';
 import '../providers/privacy_provider.dart';
+import '../services/native_bridge.dart';
+import '../services/push_service.dart';
+import '../v2/alerts_screen.dart';
+import '../v2/api.dart';
 import 'chat_list_screen.dart';
 import '../v2/home_screen.dart';
 import '../v2/transactions_screen.dart';
@@ -29,6 +33,29 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
 
   final _homeKey = GlobalKey<V2HomeScreenState>();
   final _transactionsKey = GlobalKey<V2TransactionsScreenState>();
+
+  @override
+  void initState() {
+    super.initState();
+    if (NativeBridge.isSupported) WidgetsBinding.instance.addPostFrameCallback((_) => _listenForAlerts());
+  }
+
+  /// Opens what a tapped notification is about, and keeps this phone
+  /// registered for more.
+  Future<void> _listenForAlerts() async {
+    final auth = context.read<AuthProvider>();
+    Future<AuditorApi?> api() async {
+      final token = await auth.getValidAccessToken();
+      return token == null ? null : AuditorApi(token: token);
+    }
+
+    await NativeBridge.instance.onAlertTapped((data) async {
+      final client = await api();
+      if (client != null && mounted) await openAlertTarget(context, data, client);
+    });
+    final client = await api();
+    if (client != null) await PushService.instance.refresh(client);
+  }
 
   // Main layout tabs, in order. Settings follows the tabs (opened from the gear).
   static const int _transactionsTab = 1;
