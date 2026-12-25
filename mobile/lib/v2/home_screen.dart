@@ -21,6 +21,7 @@ import 'bills_screen.dart';
 import 'forecast_screen.dart';
 import 'investments_screen.dart';
 import 'recap_screen.dart';
+import 'safe_to_spend.dart';
 import 'sort_screen.dart';
 import 'transaction_sheet.dart';
 import 'transfer_review_screen.dart';
@@ -84,8 +85,10 @@ class V2HomeScreenState extends State<V2HomeScreen> with WidgetsBindingObserver 
   final Set<String> _expanded = {};
   DateTime? _lastBankSync;
   bool _bankSyncing = false;
+  CashForecast? _cash;
   SeriesPoint? _lowestCash;
-  String _cashCurrency = 'USD';
+  Set<String> _leftOut = const {};
+  double _cushion = 0;
   DateTime? _recapMonth;
 
   @override
@@ -157,11 +160,13 @@ class V2HomeScreenState extends State<V2HomeScreen> with WidgetsBindingObserver 
     _updateHomeScreen();
   }
 
-  /// The lowest point of the next month, as Cash ahead shows it.
+  /// The month ahead, for Safe to spend and Cash ahead.
   Future<void> _loadCash(AuditorApi api) async {
-    final (plan, prefs) = await (api.cashForecast(days: 30), SharedPreferences.getInstance()).wait;
-    _cashCurrency = plan.currency;
-    _lowestCash = plan.accounts.isEmpty ? null : plan.balances(plan.days, prefs.getStringList(ForecastScreen.leftOut)?.toSet() ?? const {}).reduce((a, b) => b.value < a.value ? b : a);
+    final (plan, prefs, cushion) = await (api.cashForecast(days: 30), SharedPreferences.getInstance(), SafeToSpend.savedCushion()).wait;
+    _cash = plan;
+    _cushion = cushion;
+    _leftOut = prefs.getStringList(ForecastScreen.leftOut)?.toSet() ?? const {};
+    _lowestCash = plan.accounts.isEmpty ? null : plan.balances(plan.days, _leftOut).reduce((a, b) => b.value < a.value ? b : a);
   }
 
   /// The app icon's badge and the Home Screen widget, which can only show what
@@ -302,7 +307,26 @@ class V2HomeScreenState extends State<V2HomeScreen> with WidgetsBindingObserver 
                       child: V2Group(children: [
                         for (final u in upcoming.where((u) => u.days >= 0).take(4))
                           UpcomingRow(item: u, hidden: hidden, onTap: () => _open(u.account != null ? V2AccountScreen(account: u.account!) : const BillsScreen())),
-                        if (_lowestCash != null) _CashRow(lowest: _lowestCash!, currency: _cashCurrency, hidden: hidden, onTap: () => _open(const ForecastScreen())),
+                        if (_lowestCash != null) ...[
+                          _CashRow(
+                            icon: Icons.account_balance_wallet_outlined,
+                            title: 'Safe to spend',
+                            detail: 'With cards and coming bills paid',
+                            value: SafeToSpend.of(_cash!, cards: SafeToSpend.owedOnCards(accounts), cushion: _cushion, without: _leftOut).amount,
+                            currency: _cash!.currency,
+                            hidden: hidden,
+                            onTap: () => _open(const SafeToSpendScreen()),
+                          ),
+                          _CashRow(
+                            icon: Icons.show_chart,
+                            title: 'Cash ahead',
+                            detail: 'Lowest ${V2.dayLabel(_lowestCash!.date) == 'Today' ? 'today' : DateFormat.MMMd().format(_lowestCash!.date)}, before daily spending',
+                            value: _lowestCash!.value,
+                            currency: _cash!.currency,
+                            hidden: hidden,
+                            onTap: () => _open(const ForecastScreen()),
+                          ),
+                        ],
                       ]),
                     ),
                   ],
@@ -539,27 +563,30 @@ class _RecapCard extends StatelessWidget {
 }
 
 class _CashRow extends StatelessWidget {
-  const _CashRow({required this.lowest, required this.currency, required this.hidden, required this.onTap});
-  final SeriesPoint lowest;
+  const _CashRow({required this.icon, required this.title, required this.detail, required this.value, required this.currency, required this.hidden, required this.onTap});
+  final IconData icon;
+  final String title;
+  final String detail;
+  final double value;
   final String currency;
   final bool hidden;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    final short = lowest.value < 0;
+    final short = value < 0;
     return V2Row(
       onTap: onTap,
       child: Row(children: [
-        Container(width: 36, height: 36, decoration: BoxDecoration(color: V2.separator(context), borderRadius: BorderRadius.circular(10)), child: Icon(Icons.show_chart, size: 20, color: short ? V2.red(context) : V2.subtle(context))),
+        Container(width: 36, height: 36, decoration: BoxDecoration(color: V2.separator(context), borderRadius: BorderRadius.circular(10)), child: Icon(icon, size: 20, color: short ? V2.red(context) : V2.subtle(context))),
         const SizedBox(width: 12),
         Expanded(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            const Text('Cash ahead', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w500)),
-            Text('Lowest ${V2.dayLabel(lowest.date) == 'Today' ? 'today' : DateFormat.MMMd().format(lowest.date)}, before daily spending', style: TextStyle(fontSize: 12.5, color: V2.subtle(context))),
+            Text(title, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w500)),
+            Text(detail, style: TextStyle(fontSize: 12.5, color: V2.subtle(context))),
           ]),
         ),
-        Text(V2.money(lowest.value, currency: currency, hidden: hidden, decimals: 0), style: TextStyle(fontSize: 15, fontWeight: FontWeight.w500, fontFeatures: V2.tabular, color: short ? V2.red(context) : null)),
+        Text(V2.money(value, currency: currency, hidden: hidden, decimals: 0), style: TextStyle(fontSize: 15, fontWeight: FontWeight.w500, fontFeatures: V2.tabular, color: short ? V2.red(context) : null)),
         const SizedBox(width: 2),
         Icon(Icons.chevron_right, size: 18, color: V2.subtle(context)),
       ]),

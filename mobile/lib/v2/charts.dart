@@ -199,14 +199,22 @@ class _LinePainter extends CustomPainter {
   double _right(Size size) => size.width - _inset;
   double _y(double height, Size size) => size.height - _inset - height * (size.height - _inset * 2);
 
+  /// A curve through every point that never rises or dips between two of them,
+  /// and doesn't flatten at each one the way a plain S-curve would.
   Path _trace(LineShape s, Size size) {
-    var from = _point(s, 0, size);
-    final path = Path()..moveTo(from.dx, from.dy);
-    for (var i = 1; i < s.length; i++) {
-      final to = _point(s, i, size);
-      final middle = (from.dx + to.dx) / 2;
-      path.cubicTo(middle, from.dy, middle, to.dy, to.dx, to.dy);
-      from = to;
+    final at = [for (var i = 0; i < s.length; i++) _point(s, i, size)];
+    double rise(int i) => at[i + 1].dy - at[i].dy;
+    double lean(int i) {
+      if (i == 0) return rise(0);
+      if (i == at.length - 1) return rise(i - 1);
+      final before = rise(i - 1), after = rise(i);
+      return before * after <= 0 ? 0 : 2 * before * after / (before + after);
+    }
+
+    final path = Path()..moveTo(at.first.dx, at.first.dy);
+    for (var i = 1; i < at.length; i++) {
+      final from = at[i - 1], to = at[i], third = (to.dx - from.dx) / 3;
+      path.cubicTo(from.dx + third, from.dy + lean(i - 1) / 3, to.dx - third, to.dy - lean(i) / 3, to.dx, to.dy);
     }
     return path;
   }

@@ -950,3 +950,56 @@ class V2ChoicePill extends StatelessWidget {
     );
   }
 }
+
+/// A labelled slider with its value beside it, and a tick felt at each step.
+class V2ValueSlider extends StatelessWidget {
+  const V2ValueSlider({super.key, required this.label, required this.value, this.min = 0, required this.max, required this.step, required this.format, required this.onChanged, this.onSettled});
+  final String label;
+  final double value;
+  final double min;
+  final double max;
+  final double step;
+  final String Function(double) format;
+  final ValueChanged<double> onChanged;
+
+  /// Called once when the finger lifts, for saving.
+  final ValueChanged<double>? onSettled;
+
+  @override
+  Widget build(BuildContext context) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Row(children: [
+          Expanded(child: ExcludeSemantics(child: Text(label, style: TextStyle(fontSize: 14.5, color: V2.subtle(context))))),
+          ExcludeSemantics(child: Text(format(value), style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700, fontFeatures: V2.tabular))),
+        ]),
+        SliderTheme(
+          data: SliderThemeData(
+            trackHeight: 4,
+            activeTrackColor: V2.accent(context),
+            inactiveTrackColor: V2.separator(context),
+            thumbColor: V2.accent(context),
+            overlayColor: V2.accent(context).withValues(alpha: 0.14),
+            activeTickMarkColor: Colors.transparent,
+            inactiveTickMarkColor: Colors.transparent,
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
+          ),
+          child: MergeSemantics(
+            child: Semantics(
+              label: label,
+              child: Slider(
+                value: value.clamp(min, max),
+                min: min,
+                max: max,
+                divisions: ((max - min) / step).round(),
+                semanticFormatterCallback: format,
+                onChanged: (v) {
+                  if (v == value) return;
+                  HapticFeedback.selectionClick();
+                  onChanged(v);
+                },
+                onChangeEnd: onSettled,
+              ),
+            ),
+          ),
+        ),
+      ]);
+}

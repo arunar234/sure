@@ -4,9 +4,11 @@ import '../theme/sure_colors.dart';
 import '../theme/sure_tokens.dart';
 import '../v2/bills_screen.dart';
 import '../v2/forecast_screen.dart';
+import '../v2/future_screen.dart';
 import '../v2/goals_screen.dart';
 import '../v2/investments_screen.dart';
 import '../v2/recap_screen.dart';
+import '../v2/safe_to_spend.dart';
 import '../v2/sort_screen.dart';
 import '../v2/spending_screen.dart';
 import '../v2/tax_year_screen.dart';
@@ -42,6 +44,7 @@ class MoreScreen extends StatelessWidget {
           padding: const EdgeInsets.all(16),
           children: [
             SureListGroup(header: 'Plan', margin: gap, children: [
+              row(Icons.account_balance_wallet_outlined, 'Safe to spend', 'What’s left with cards and bills paid', () => to(const SafeToSpendScreen())),
               row(Icons.show_chart, 'Cash ahead', 'Your balance with paychecks and bills to come', () => to(const ForecastScreen())),
               row(Icons.event_repeat, 'Bills', 'Card payments and what repeats, by due date', () => to(const BillsScreen())),
               row(Icons.pie_chart_outline, l.moreBudgets, l.moreBudgetsSubtitle, () => to(const BudgetsScreen())),
@@ -57,6 +60,7 @@ class MoreScreen extends StatelessWidget {
             ]),
             SureListGroup(header: 'Invest', margin: gap, children: [
               row(Icons.trending_up, 'Investments', 'Every holding added up across accounts', () => to(const InvestmentsScreen())),
+              row(Icons.landscape_outlined, 'Your future', 'When you could stop working, and what if', () => to(const FutureScreen())),
               row(Icons.event_available, 'Stock vesting', 'Coming vests and what they leave after tax', () => to(const VestingScreen())),
             ]),
             SureListGroup(header: 'Tidy up', children: [
