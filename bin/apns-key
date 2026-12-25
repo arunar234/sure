@@ -1,0 +1,39 @@
+#!/bin/sh
+# Lets this server send notifications to your own build of the iPhone app.
+#   bin/apns-key ~/Downloads/AuthKey_ABC123DEFG.p8
+# Make the key at developer.apple.com › Certificates, Identifiers & Profiles ›
+# Keys, with "Apple Push Notifications service (APNs)" ticked. Apple lets you
+# download it once, so keep the file somewhere safe.
+set -e
+cd "$(dirname "$0")/.."
+
+die() { echo "$*" >&2; exit 1; }
+
+key=$1
+[ -f "$key" ] || die "Usage: bin/apns-key path/to/AuthKey_XXXXXXXXXX.p8"
+grep -q "BEGIN PRIVATE KEY" "$key" || die "$key isn't an Apple .p8 key."
+key_id=$(basename "$key" .p8 | sed -n 's/^AuthKey_\([A-Z0-9]\{10\}\)$/\1/p')
+[ -n "$key_id" ] || die "Keep the name Apple gave the file, AuthKey_XXXXXXXXXX.p8: it holds the key's ID."
+[ -f .env ] || die "No .env here."
+
+project=mobile/ios/Runner.xcodeproj/project.pbxproj
+team=$(sed -n 's/.*DEVELOPMENT_TEAM = \([A-Z0-9]*\);.*/\1/p' $project | sort -u | head -1)
+bundle=$(sed -n 's/.*PRODUCT_BUNDLE_IDENTIFIER = \([A-Za-z0-9.-]*\);.*/\1/p' $project | sort -u | head -1)
+[ -n "$team" ] && [ -n "$bundle" ] || die "Couldn't read the team and bundle ID from the Xcode project."
+
+# Replace the old lines, if any, in one step so .env is never half written.
+new=$(umask 077 && mktemp .env.XXXXXX)
+trap 'rm -f "$new"' EXIT INT TERM
+grep -v '^APNS_\(KEY_ID\|TEAM_ID\|BUNDLE_ID\|PRIVATE_KEY_BASE64\|OWN_APP\)=' .env > "$new" || true
+cat >> "$new" <<VALUES
+APNS_KEY_ID=$key_id
+APNS_TEAM_ID=$team
+APNS_BUNDLE_ID=$bundle
+APNS_PRIVATE_KEY_BASE64=$(base64 < "$key" | tr -d '\n')
+APNS_OWN_APP=true
+VALUES
+cat "$new" > .env
+
+grep -q 'APNS_KEY_ID' compose.yml || echo "compose.yml doesn't pass APNS_* to the server yet; add them beside SELF_HOSTED." >&2
+docker compose --profile backup up -d
+echo "Key $key_id is in place for $bundle. In the app: Settings › Alerts › Send notifications."

@@ -1,0 +1,44 @@
+#!/bin/sh
+# Builds the iPhone app and uploads it to TestFlight.
+#   bin/testflight [version]     version defaults to 1.0.0
+# Needs, once:
+#   - an app record at appstoreconnect.apple.com for this bundle ID
+#   - an App Store Connect API key (Users and Access › Integrations, role
+#     Admin so it can create certificates), saved as
+#     ~/.appstoreconnect/private_keys/AuthKey_<id>.p8
+#   - in .env.local:  ASC_KEY_ID=<id>  and  ASC_ISSUER_ID=<issuer id>
+set -e
+cd "$(dirname "$0")/.."
+
+die() { echo "$*" >&2; exit 1; }
+setting() { sed -n "s/^$1=//p" .env.local 2>/dev/null | tail -1; }
+
+version=${1:-1.0.0}
+key_id=${ASC_KEY_ID:-$(setting ASC_KEY_ID)}
+issuer=${ASC_ISSUER_ID:-$(setting ASC_ISSUER_ID)}
+key="$HOME/.appstoreconnect/private_keys/AuthKey_$key_id.p8"
+[ -n "$key_id" ] && [ -n "$issuer" ] || die "Set ASC_KEY_ID and ASC_ISSUER_ID in .env.local first."
+[ -f "$key" ] || die "No key at $key"
+
+flutter=$(command -v flutter || echo "$HOME/development/flutter/bin/flutter")
+out=$(mktemp -d)
+trap 'rm -rf "$out"' EXIT INT TERM
+# Apple wants a higher build number each time; the time always is.
+(cd mobile && "$flutter" build ios --config-only --release --build-name "$version" --build-number "$(date +%y%m%d%H%M)")
+
+# The key signs in to Apple, so Xcode itself doesn't have to be.
+apple() { xcodebuild "$@" -allowProvisioningUpdates -authenticationKeyPath "$key" -authenticationKeyID "$key_id" -authenticationKeyIssuerID "$issuer"; }
+
+cat > "$out/options.plist" <<'PLIST'
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+  <key>method</key><string>app-store-connect</string>
+  <key>destination</key><string>upload</string>
+  <key>signingStyle</key><string>automatic</string>
+</dict></plist>
+PLIST
+
+apple -project mobile/ios/Runner.xcodeproj -scheme Runner -configuration Release -destination 'generic/platform=iOS' -archivePath "$out/Auditor.xcarchive" archive
+apple -exportArchive -archivePath "$out/Auditor.xcarchive" -exportPath "$out/export" -exportOptionsPlist "$out/options.plist"
+echo "Uploaded $version. Apple takes 5 to 30 minutes to process it, then it shows up in TestFlight."

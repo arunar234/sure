@@ -140,3 +140,6 @@ playwright-report/
 
 # Full copies of the database and .env
 /backups/
+
+# Apple signing keys
+*.p8
