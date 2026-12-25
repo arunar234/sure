@@ -25,6 +25,21 @@ class Holding::CurrentForInvestmentAccountsTest < ActiveSupport::TestCase
                  described_query.pluck(:id).sort
   end
 
+  test "counts a security once when one import day wrote two dated snapshots" do
+    coinstats_item = @family.coinstats_items.create!(name: "CoinStats", api_key: "test-key")
+    coinstats_account = coinstats_item.coinstats_accounts.create!(name: "Brokerage", currency: "USD")
+    account_provider = AccountProvider.create!(account: @account, provider: coinstats_account)
+    voo = Security.create!(ticker: "VOO", name: "Vanguard 500")
+    sold = Security.create!(ticker: "SOLD", name: "Sold")
+
+    create_holding_for_security(voo, date: 1.day.ago.to_date, account_provider: account_provider)
+    today = create_holding_for_security(voo, date: Date.current, account_provider: account_provider)
+    create_holding_for_security(sold, date: 1.day.ago.to_date, account_provider: account_provider)
+    create_holding_for_security(sold, date: Date.current, qty: 0, account_provider: account_provider)
+
+    assert_equal [ today.id ], described_query.pluck(:id)
+  end
+
   test "returns the latest holding per security for a manual account" do
     security = Security.create!(ticker: "AAPL", name: "Apple")
     create_holding_for_security(security, date: 2.days.ago.to_date, qty: 1)

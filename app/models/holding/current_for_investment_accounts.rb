@@ -4,7 +4,10 @@ class Holding::CurrentForInvestmentAccounts
   # Correlated, it rescans the account's provider holdings per row, which is
   # quadratic in the number of provider rows an account keeps. The grouped
   # subquery is limited to the requested accounts so its cost follows them,
-  # not the whole table. Accounts without provider holdings likewise take each
+  # not the whole table. One import day can hold several dated snapshots of a
+  # security (an account synced around the clock writes yesterday's and today's
+  # on the same UTC day), so only its newest date counts, or the position would
+  # be added up twice. Accounts without provider holdings likewise take each
   # security's latest row in one DISTINCT ON pass, not one lookup per row.
   CURRENT_HOLDINGS_SQL = <<~SQL.squish.freeze
     (
@@ -15,6 +18,13 @@ class Holding::CurrentForInvestmentAccounts
         WHERE provider_holdings.account_id IN (:account_ids)
           AND provider_holdings.account_provider_id IS NOT NULL
         GROUP BY provider_holdings.account_id
+      )
+      AND (holdings.account_id, holdings.security_id, holdings.currency, holdings.date) IN (
+        SELECT dated_holdings.account_id, dated_holdings.security_id, dated_holdings.currency, MAX(dated_holdings.date)
+        FROM holdings dated_holdings
+        WHERE dated_holdings.account_id IN (:account_ids)
+          AND dated_holdings.account_provider_id IS NOT NULL
+        GROUP BY dated_holdings.account_id, dated_holdings.security_id, dated_holdings.currency
       )
     ) OR holdings.id IN (
       SELECT DISTINCT ON (latest_holdings.account_id, latest_holdings.security_id) latest_holdings.id
