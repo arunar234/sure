@@ -113,6 +113,33 @@ class AmazonAccount::AutoSyncTest < ActiveSupport::TestCase
     end
   end
 
+  test "a payment read without its card digits is still the same payment" do
+    row = { date: Date.new(2026, 12, 20), amount: 12.35.to_d, method: "Prime Store Card ****6699", merchant: "AMZN Mktp US", order_number: "114-1", refund: true }
+    AmazonPaymentEvent.record!(@account, [ row ])
+
+    assert_equal 0, AmazonPaymentEvent.record!(@account, [ row.merge(method: "Prime Store Card") ]).created
+    event = @account.payment_events.sole
+    assert_equal [ "Prime Store Card ****6699", "6699" ], [ event.payment_method, event.card_last4 ]
+  end
+
+  test "card digits that arrive later fill in the saved payment" do
+    row = { date: Date.new(2026, 12, 20), amount: -12.35.to_d, method: "Prime Store Card", merchant: "AMZN Mktp US", order_number: "114-1" }
+    AmazonPaymentEvent.record!(@account, [ row ])
+
+    assert_equal 0, AmazonPaymentEvent.record!(@account, [ row.merge(method: "Prime Store Card ****6699") ]).created
+    assert_equal "6699", @account.payment_events.sole.card_last4
+  end
+
+  test "equal payments on one day and on different cards stay apart" do
+    row = { date: Date.new(2026, 12, 20), amount: -5.to_d, method: "Visa ****1111", merchant: "Amazon.com", order_number: "114-1" }
+    rows = [ row, row, row.merge(method: "Visa ****2222") ]
+
+    assert_equal 3, AmazonPaymentEvent.record!(@account, rows).created
+    assert_equal 0, AmazonPaymentEvent.record!(@account, rows).created
+    assert_equal 0, AmazonPaymentEvent.record!(@account, rows.map { |r| r.merge(method: "Visa") }).created
+    assert_equal %w[1111 1111 2222], @account.payment_events.pluck(:card_last4).sort
+  end
+
   private
     def library_result(status, cookies: nil)
       AmazonAccount::OrdersLibrary::Result.new(
