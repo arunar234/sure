@@ -12,8 +12,10 @@ module Apns
     ConfigurationError = Class.new(StandardError)
     TransientError = Class.new(StandardError)
 
+    # The hosted service, or a self-hosted install that says it signs its own
+    # build of the app. Having a key alone isn't enough to send.
     def self.hosted?
-      Rails.application.config.app_mode.managed?
+      Rails.application.config.app_mode.managed? || ENV["APNS_OWN_APP"] == "true"
     end
 
     def self.available?
@@ -40,15 +42,22 @@ module Apns
         collapse_id: "test-#{request_id}", expires_at: 5.minutes.from_now)
     end
 
+    def deliver_alert(token:, title:, body:, alert_id:, data: {}, badge: nil)
+      push(token: token, title: title, body: body,
+        payload: data.merge("notification_type" => "alert", "alert_id" => alert_id),
+        collapse_id: "alert-#{alert_id}", expires_at: 1.day.from_now, badge: badge)
+    end
+
     private
 
-      def push(token:, title:, body:, payload:, collapse_id:, expires_at:)
+      def push(token:, title:, body:, payload:, collapse_id:, expires_at:, badge: nil)
         raise UnavailableError, "Push delivery is unavailable" unless self.class.available?
 
         connection = build_connection
         notification = Apnotic::Notification.new(token)
         notification.alert = { title: title, body: body }
         notification.sound = "default"
+        notification.badge = badge if badge
         notification.topic = ENV.fetch("APNS_BUNDLE_ID")
         notification.push_type = "alert"
         notification.apns_collapse_id = collapse_id

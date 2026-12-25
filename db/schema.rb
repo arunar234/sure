@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_13_100000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_25_090000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pgcrypto"
@@ -225,6 +225,21 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_13_100000) do
     t.text "user_token"
     t.index ["family_id"], name: "index_akahu_items_on_family_id"
     t.index ["status"], name: "index_akahu_items_on_status"
+  end
+
+  create_table "alerts", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
+    t.uuid "family_id", null: false
+    t.string "kind", null: false
+    t.string "title", null: false
+    t.string "body", null: false
+    t.jsonb "data", default: {}, null: false
+    t.string "dedupe_key", null: false
+    t.datetime "read_at"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["family_id", "created_at"], name: "index_alerts_on_family_id_and_created_at"
+    t.index ["family_id", "dedupe_key"], name: "index_alerts_on_family_id_and_dedupe_key", unique: true
+    t.index ["family_id"], name: "index_alerts_on_family_id"
   end
 
   create_table "amazon_accounts", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
@@ -2790,6 +2805,20 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_13_100000) do
     t.index ["name"], name: "index_sso_providers_on_name", unique: true
   end
 
+  create_table "stock_vests", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
+    t.uuid "family_id", null: false
+    t.string "symbol", null: false
+    t.date "vests_on", null: false
+    t.decimal "shares", precision: 19, scale: 4, null: false
+    t.decimal "price", precision: 19, scale: 4
+    t.decimal "tax_withheld", precision: 19, scale: 4
+    t.string "source", default: "manual", null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["family_id", "symbol", "vests_on", "shares"], name: "index_stock_vests_on_identity", unique: true
+    t.index ["family_id"], name: "index_stock_vests_on_family_id"
+  end
+
   create_table "subscriptions", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
     t.decimal "amount", precision: 19, scale: 4
     t.boolean "cancel_at_period_end", default: false, null: false
@@ -3225,6 +3254,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_13_100000) do
   add_foreign_key "active_storage_variant_records", "active_storage_blobs", column: "blob_id"
   add_foreign_key "akahu_accounts", "akahu_items"
   add_foreign_key "akahu_items", "families"
+  add_foreign_key "alerts", "families"
   add_foreign_key "amazon_accounts", "families"
   add_foreign_key "amazon_orders", "amazon_accounts"
   add_foreign_key "amazon_page_captures", "amazon_accounts"
@@ -3392,6 +3422,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_13_100000) do
   add_foreign_key "sophtron_accounts", "sophtron_items"
   add_foreign_key "sophtron_items", "families"
   add_foreign_key "sso_audit_logs", "users"
+  add_foreign_key "stock_vests", "families"
   add_foreign_key "subscriptions", "families"
   add_foreign_key "syncs", "syncs", column: "parent_id"
   add_foreign_key "taggings", "tags"

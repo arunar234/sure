@@ -876,6 +876,7 @@ Rails.application.routes.draw do
 
       resources :transactions, only: [ :index, :show, :create, :update, :destroy ] do
         resource :split, only: [ :show, :create, :update, :destroy ]
+        resources :attachments, only: [ :create, :show, :destroy ], controller: :transaction_attachments
       end
       resources :trades, only: [ :index, :show, :create, :update, :destroy ]
       resources :holdings, only: [ :index, :show ]
@@ -913,6 +914,19 @@ Rails.application.routes.draw do
       resource :family_settings, only: [ :show, :update ], controller: :family_settings
       resources :metal_items, only: [ :index, :create, :update, :destroy ]
       resources :plaid_link_sessions, only: :create
+      resources :alerts, only: :index do
+        post :read, on: :collection
+        patch :settings, on: :collection, action: :update_settings
+      end
+      resources :goals, only: [ :index, :show, :create, :update, :destroy ] do
+        post :transition, on: :member
+      end
+      resources :stock_vests, only: [ :index, :create, :update, :destroy ] do
+        post :project, on: :collection
+      end
+      resources :tax_years, only: :show do
+        get :export, on: :member
+      end
       post :sync, to: "sync#create", as: :sync_job
       resources :syncs, only: [ :index, :show ] do
         get :latest, on: :collection

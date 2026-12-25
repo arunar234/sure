@@ -129,3 +129,10 @@ metal_revalue:
   active_job: true
   queue: "scheduled"
   description: "Values physical gold and silver at the latest spot price"
+
+alert_scan:
+  cron: "11,26,41,56 * * * *" # every 15 minutes, after the bank and Amazon syncs
+  class: "AlertScanJob"
+  active_job: true
+  queue: "scheduled"
+  description: "Raises alerts for large charges, due payments, missing refunds, broken connections and low balances"

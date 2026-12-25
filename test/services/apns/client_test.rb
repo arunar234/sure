@@ -74,6 +74,12 @@ class Apns::ClientTest < ActiveSupport::TestCase
     end
   end
 
+  test "a self hosted install that signs its own app can send" do
+    Rails.application.config.stubs(:app_mode).returns("self_hosted".inquiry)
+    ClimateControl.modify(@environment.merge("APNS_OWN_APP" => "true")) { assert Apns::Client.available? }
+    ClimateControl.modify("APNS_OWN_APP" => "true") { refute Apns::Client.available?, "still needs the key" }
+  end
+
   test "kill switch and absent credentials prevent direct delivery" do
     Apnotic::Connection.expects(:new).never
     ClimateControl.modify(@environment.merge("APNS_ENABLED" => "false")) do

@@ -138,6 +138,8 @@ class Family < ApplicationRecord
   has_many :recurring_transactions, dependent: :destroy
   has_many :amazon_accounts, dependent: :destroy
   has_many :metal_items, dependent: :destroy
+  has_many :alerts, dependent: :destroy
+  has_many :stock_vests, dependent: :destroy
   has_many :recurring_occurrences, dependent: :destroy
   has_many :insights, dependent: :destroy
 
