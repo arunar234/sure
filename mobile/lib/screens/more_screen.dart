@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import '../l10n/app_localizations.dart';
 import '../theme/sure_colors.dart';
 import '../theme/sure_tokens.dart';
+import '../v2/bills_screen.dart';
+import '../v2/spending_screen.dart';
 import '../widgets/sure_list_group.dart';
 import 'amazon_screen.dart';
 import 'budgets_screen.dart';
@@ -25,6 +27,20 @@ class MoreScreen extends StatelessWidget {
           children: [
             SureListGroup(
               children: [
+                SureListRow(
+                  leading: _iconBadge(context, Icons.event_repeat),
+                  title: 'Bills',
+                  subtitle: 'Card payments and what repeats, by due date',
+                  showChevron: true,
+                  onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const BillsScreen())),
+                ),
+                SureListRow(
+                  leading: _iconBadge(context, Icons.bar_chart),
+                  title: 'Spending',
+                  subtitle: 'Each category against what’s usual',
+                  showChevron: true,
+                  onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const SpendingScreen())),
+                ),
                 SureListRow(
                   leading: _iconBadge(context, Icons.pie_chart_outline),
                   title: l.moreBudgets,

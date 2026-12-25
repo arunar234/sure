@@ -11,6 +11,7 @@ import 'package:sure_mobile/providers/privacy_provider.dart';
 import 'package:sure_mobile/screens/amazon_screen.dart';
 import 'package:sure_mobile/services/amazon_service.dart';
 import 'package:sure_mobile/theme/sure_theme.dart';
+import 'package:sure_mobile/v2/motion.dart';
 
 import '../support/amazon_fixture.dart';
 
@@ -80,7 +81,7 @@ void main() {
     final svc = service();
     await tester.pumpWidget(harness(svc));
     await tester.pumpAndSettle();
-    await tester.tap(find.byType(Switch));
+    await tester.tap(find.byType(V2Switch));
     await tester.pumpAndSettle();
     expect(requests.last.queryParameters['store_card'], '0');
   });

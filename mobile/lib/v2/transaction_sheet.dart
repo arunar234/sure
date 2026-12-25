@@ -8,9 +8,20 @@ import '../providers/auth_provider.dart';
 import '../providers/privacy_provider.dart';
 import 'account_screen.dart';
 import 'api.dart';
+import 'split_screen.dart';
 import 'ui.dart';
 
-/// Opens a transaction's details, where its category and note can be changed.
+/// Asks for a category; null if dismissed.
+Future<CategoryOption?> pickCategory(BuildContext context, AuditorApi api, {String? current}) => showModalBottomSheet<CategoryOption>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      backgroundColor: V2.card(context),
+      builder: (_) => _CategoryPicker(load: api.categories, current: current),
+    );
+
+/// Opens a transaction's details, where its category, tags and note can be
+/// changed, and it can be split, tracked as a bill or left out of budgets.
 Future<void> showTransactionSheet(BuildContext context, FeedTransaction t, {VoidCallback? onChanged}) {
   return showModalBottomSheet(
     context: context,
@@ -35,6 +46,9 @@ class _TransactionSheetState extends State<_TransactionSheet> {
   late String? _categoryName = widget.t.categoryName;
   late String? _categoryColor = widget.t.categoryColor;
   late String? _notes = widget.t.notes;
+  late List<TagOption> _tags = widget.t.tags;
+  late bool _excluded = widget.t.excluded;
+  bool _tracked = false;
   bool _saving = false;
 
   Future<AuditorApi?> _api() async {
@@ -42,17 +56,19 @@ class _TransactionSheetState extends State<_TransactionSheet> {
     return token == null ? null : AuditorApi(token: token);
   }
 
-  Future<void> _save({String? categoryId, String? notes}) async {
+  /// Runs a change, showing the server's reason if it refuses.
+  Future<bool> _change(Future<void> Function(AuditorApi api) action) async {
     final messenger = ScaffoldMessenger.of(context);
     setState(() => _saving = true);
     try {
       final api = await _api();
-      if (api == null) return;
-      await api.updateTransaction(widget.t.id, categoryId: categoryId, notes: notes);
+      if (api == null) return false;
+      await action(api);
       widget.onChanged?.call();
+      return true;
     } catch (e) {
-      messenger.showSnackBar(const SnackBar(content: Text("Couldn't save. Check your connection and try again.")));
-      rethrow;
+      messenger.showSnackBar(SnackBar(content: Text(e is ApiException && e.message != null ? e.message! : "Couldn't save. Check your connection and try again.")));
+      return false;
     } finally {
       if (mounted) setState(() => _saving = false);
     }
@@ -61,29 +77,60 @@ class _TransactionSheetState extends State<_TransactionSheet> {
   Future<void> _pickCategory() async {
     final api = await _api();
     if (api == null || !mounted) return;
-    final picked = await showModalBottomSheet<CategoryOption>(
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      backgroundColor: V2.card(context),
-      builder: (_) => _CategoryPicker(load: api.categories, current: widget.t.categoryId),
-    );
+    final picked = await pickCategory(context, api, current: widget.t.categoryId);
     if (picked == null) return;
     final before = (_categoryName, _categoryColor);
     setState(() {
       _categoryName = picked.name;
       _categoryColor = picked.color;
     });
-    try {
-      await _save(categoryId: picked.id);
-    } catch (_) {
-      if (mounted) {
-        setState(() {
-          _categoryName = before.$1;
-          _categoryColor = before.$2;
-        });
-      }
+    if (await _change((api) => api.updateTransaction(widget.t.id, categoryId: picked.id)) || !mounted) return;
+    setState(() {
+      _categoryName = before.$1;
+      _categoryColor = before.$2;
+    });
+  }
+
+  Future<void> _pickTags() async {
+    final api = await _api();
+    if (api == null || !mounted) return;
+    final picked = await showModalBottomSheet<List<TagOption>>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      showDragHandle: true,
+      backgroundColor: V2.card(context),
+      builder: (_) => _TagPicker(api: api, selected: _tags),
+    );
+    if (picked == null) return;
+    final before = _tags;
+    setState(() => _tags = picked);
+    if (!await _change((api) => api.updateTransaction(widget.t.id, tagIds: [for (final t in picked) t.id])) && mounted) setState(() => _tags = before);
+  }
+
+  Future<void> _setExcluded(bool value) async {
+    setState(() => _excluded = value);
+    if (!await _change((api) => api.updateTransaction(widget.t.id, excluded: value)) && mounted) setState(() => _excluded = !value);
+  }
+
+  Future<bool> _track() async {
+    final ok = await _change((api) => api.trackAsBill(widget.t.id));
+    if (ok) {
+      // Leave the checkmark up a moment before the row changes.
+      Future<void>.delayed(const Duration(milliseconds: 1300), () {
+        if (mounted) setState(() => _tracked = true);
+      });
     }
+    return ok;
+  }
+
+  Future<void> _split() async {
+    final api = await _api();
+    if (api == null || !mounted) return;
+    final changed = await Navigator.push<bool>(context, MaterialPageRoute(builder: (_) => SplitScreen(transaction: widget.t, api: api)));
+    if (changed != true || !mounted) return;
+    widget.onChanged?.call();
+    Navigator.pop(context);
   }
 
   Future<void> _editNote() async {
@@ -102,11 +149,7 @@ class _TransactionSheetState extends State<_TransactionSheet> {
     if (value == null || value == (_notes ?? '')) return;
     final before = _notes;
     setState(() => _notes = value);
-    try {
-      await _save(notes: value);
-    } catch (_) {
-      if (mounted) setState(() => _notes = before);
-    }
+    if (!await _change((api) => api.updateTransaction(widget.t.id, notes: value)) && mounted) setState(() => _notes = before);
   }
 
   @override
@@ -114,6 +157,9 @@ class _TransactionSheetState extends State<_TransactionSheet> {
     final t = widget.t;
     final hidden = context.watch<PrivacyProvider>().hidden;
     final income = t.signedCents > 0;
+    // Parts of a split are changed together, in the split editor.
+    final part = t.splitChild || t.splitParent;
+    final canSplit = part || (!t.pending && !t.isTransferLike && !_excluded);
     Widget row(String label, Widget value, {VoidCallback? onTap}) => InkWell(
           onTap: onTap,
           child: Padding(
@@ -167,13 +213,26 @@ class _TransactionSheetState extends State<_TransactionSheet> {
                   child: Text(_categoryName ?? 'Choose…',
                       style: TextStyle(fontSize: 13, color: _categoryName == null ? V2.amber(context) : V2.hexColor(_categoryColor, V2.subtle(context)))),
                 ),
-                onTap: _saving ? null : _pickCategory,
+                onTap: _saving || part ? null : _pickCategory,
               ),
+              if (!part) ...[
+                Divider(height: 0.5, thickness: 0.5, color: V2.separator(context)),
+                row(
+                  'Tags',
+                  Expanded(
+                    flex: 2,
+                    child: _tags.isEmpty
+                        ? Align(alignment: Alignment.centerRight, child: Text('Add', style: TextStyle(color: V2.subtle(context))))
+                        : Wrap(alignment: WrapAlignment.end, spacing: 5, runSpacing: 4, children: [for (final tag in _tags) V2Pill(text: tag.name, color: V2.hexColor(tag.color, V2.subtle(context)))]),
+                  ),
+                  onTap: _saving ? null : _pickTags,
+                ),
+              ],
               if (account != null || t.accountName != null) ...[
                 Divider(height: 0.5, thickness: 0.5, color: V2.separator(context)),
                 row(
                   'Account',
-                  Flexible(
+                  Expanded(
                     flex: 3,
                     child: Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
                       Text(account?.name ?? t.accountName!, maxLines: 1, overflow: TextOverflow.ellipsis, textAlign: TextAlign.right),
@@ -190,21 +249,130 @@ class _TransactionSheetState extends State<_TransactionSheet> {
                 ),
               ],
               Divider(height: 0.5, thickness: 0.5, color: V2.separator(context)),
-              row('Note', Flexible(flex: 2, child: Align(alignment: Alignment.centerRight, child: Text(_notes?.isNotEmpty == true ? _notes! : 'Add', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: V2.subtle(context))))), onTap: _saving ? null : _editNote),
+              row('Note', Flexible(flex: 2, child: Align(alignment: Alignment.centerRight, child: Text(_notes?.isNotEmpty == true ? _notes! : 'Add', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: V2.subtle(context))))), onTap: _saving || part ? null : _editNote),
               if (t.merchantName != null && t.merchantName != t.name) ...[
                 Divider(height: 0.5, thickness: 0.5, color: V2.separator(context)),
-                row('Bank description', Flexible(flex: 2, child: Text(t.name, maxLines: 2, textAlign: TextAlign.right, style: TextStyle(color: V2.subtle(context))))),
+                row('Bank description', Expanded(flex: 2, child: Text(t.name, maxLines: 2, textAlign: TextAlign.right, style: TextStyle(color: V2.subtle(context))))),
               ],
-              if (t.excluded) ...[
+              if (!part) ...[
                 Divider(height: 0.5, thickness: 0.5, color: V2.separator(context)),
-                row('Budgets & reports', Text('Excluded', style: TextStyle(color: V2.subtle(context)))),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(14, 2, 12, 2),
+                  child: MergeSemantics(
+                    child: Row(children: [
+                      const Expanded(child: Text('Count in budgets and reports', style: TextStyle(fontSize: 15.5))),
+                      V2Switch(value: !_excluded, onChanged: _saving ? null : (v) => _setExcluded(!v)),
+                    ]),
+                  ),
+                ),
+              ],
+              if (canSplit) ...[
+                Divider(height: 0.5, thickness: 0.5, color: V2.separator(context)),
+                row(part ? 'Part of a split' : 'Split', Text(part ? 'Edit' : 'Divide into categories', style: TextStyle(color: V2.subtle(context))), onTap: _saving ? null : _split),
               ],
             ]),
           ),
+          if (!part && !income && !t.isTransferLike) ...[
+            const SizedBox(height: 14),
+            _tracked
+                ? Text('Tracked in More › Bills', style: TextStyle(fontSize: 14, color: V2.subtle(context)))
+                : V2ProgressButton(label: 'Repeats monthly', icon: Icons.event_repeat, doneLabel: 'Tracking it', outlined: true, onPressed: _track),
+          ],
         ]),
       ),
     );
   }
+}
+
+class _TagPicker extends StatefulWidget {
+  const _TagPicker({required this.api, required this.selected});
+  final AuditorApi api;
+  final List<TagOption> selected;
+
+  @override
+  State<_TagPicker> createState() => _TagPickerState();
+}
+
+class _TagPickerState extends State<_TagPicker> {
+  List<TagOption>? _all;
+  late final Set<String> _on = {for (final t in widget.selected) t.id};
+  final _new = TextEditingController();
+  bool _adding = false;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.api.tags().then((t) {
+      if (mounted) setState(() => _all = t);
+    }).catchError((_) {
+      if (mounted) setState(() => _all = [...widget.selected]);
+    });
+  }
+
+  @override
+  void dispose() {
+    _new.dispose();
+    super.dispose();
+  }
+
+  Future<void> _create() async {
+    final name = _new.text.trim();
+    if (name.isEmpty || _adding || _all == null) return;
+    final messenger = ScaffoldMessenger.of(context);
+    setState(() => _adding = true);
+    try {
+      final tag = await widget.api.createTag(name);
+      if (!mounted) return;
+      setState(() {
+        _all!.add(tag);
+        _on.add(tag.id);
+        _new.clear();
+      });
+    } catch (_) {
+      messenger.showSnackBar(const SnackBar(content: Text("Couldn't add that tag. It may already exist.")));
+    } finally {
+      if (mounted) setState(() => _adding = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => SingleChildScrollView(
+        padding: EdgeInsets.fromLTRB(20, 0, 20, MediaQuery.viewInsetsOf(context).bottom + 20),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Row(children: [
+            const Expanded(child: Text('Tags', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700))),
+            TextButton(
+              onPressed: _all == null ? null : () => Navigator.pop(context, [for (final t in _all!) if (_on.contains(t.id)) t]),
+              child: Text('Done', style: TextStyle(fontWeight: FontWeight.w600, color: V2.accent(context))),
+            ),
+          ]),
+          const SizedBox(height: 8),
+          if (_all == null)
+            const Padding(padding: EdgeInsets.all(20), child: Center(child: CircularProgressIndicator(strokeWidth: 2)))
+          else
+            Wrap(spacing: 8, runSpacing: 8, children: [
+              for (final t in _all!)
+                FilterChip(
+                  label: Text(t.name),
+                  avatar: _on.contains(t.id) ? null : CircleAvatar(backgroundColor: V2.hexColor(t.color, V2.subtle(context)), radius: 5),
+                  selected: _on.contains(t.id),
+                  onSelected: (v) => setState(() => v ? _on.add(t.id) : _on.remove(t.id)),
+                ),
+            ]),
+          const SizedBox(height: 14),
+          TextField(
+            controller: _new,
+            textInputAction: TextInputAction.done,
+            onSubmitted: (_) => _create(),
+            decoration: InputDecoration(
+              hintText: 'New tag',
+              isDense: true,
+              border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+              suffixIcon: IconButton(tooltip: 'Add tag', icon: const Icon(Icons.add), onPressed: _adding ? null : _create),
+            ),
+          ),
+        ]),
+      );
 }
 
 class _CategoryPicker extends StatefulWidget {

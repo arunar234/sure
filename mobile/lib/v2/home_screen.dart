@@ -14,6 +14,7 @@ import '../services/bank_connections_service.dart';
 import '../services/bank_sync_service.dart';
 import 'account_screen.dart';
 import 'api.dart';
+import 'bills_screen.dart';
 import 'transaction_sheet.dart';
 import 'transfer_review_screen.dart';
 import 'ui.dart';
@@ -55,6 +56,7 @@ class V2HomeScreenState extends State<V2HomeScreen> with WidgetsBindingObserver 
   double? _amazonAtRisk;
   bool _amazonSignedOut = false;
   List<BankConnection> _brokenConnections = const [];
+  List<RecurringBill> _bills = const [];
   final Set<String> _expanded = {};
   DateTime? _lastBankSync;
   bool _bankSyncing = false;
@@ -114,8 +116,9 @@ class V2HomeScreenState extends State<V2HomeScreen> with WidgetsBindingObserver 
     final since = DateTime.now().subtract(const Duration(days: 90));
     await Future.wait([
       _loadSeries(api),
-      api.transactions(perPage: 8).then((p) => _recent = p.items.where((t) => !(t.isConfirmedTransfer && t.signedCents > 0)).take(6).toList()).catchError((_) => _recent ?? const <FeedTransaction>[]),
+      api.transactions(perPage: 8).then((p) => _recent = p.items.where((t) => !t.splitParent && !(t.isConfirmedTransfer && t.signedCents > 0)).take(6).toList()).catchError((_) => _recent ?? const <FeedTransaction>[]),
       api.transactions(uncategorized: true, perPage: 1, startDate: since).then((p) => _uncategorized = p.totalCount).catchError((_) => _uncategorized ?? 0),
+      api.recurring().then((b) => _bills = b).catchError((_) => _bills),
       api.pendingTransfers().then((p) => _transfersToConfirm = p.totalCount).catchError((_) => _transfersToConfirm ?? 0),
       AmazonService().fetch(accessToken: token).then((a) {
         _amazonSignedOut = a.autoSyncNeedsSignIn;
@@ -156,7 +159,18 @@ class V2HomeScreenState extends State<V2HomeScreen> with WidgetsBindingObserver 
         ? V2.money(scrub.value, hidden: hidden)
         : (hidden ? V2.money(0, hidden: true) : (provider.netWorthFormatted ?? '—'));
 
+    final upcoming = UpcomingItem.from(accounts, _bills, withinDays: 14);
     final attention = <Widget>[
+      for (final a in accounts)
+        if (a.card != null && !a.card!.paid && (a.card!.overdue || (a.card!.daysUntilDue() ?? 0) < 0))
+          _AttentionTile(
+            icon: Icons.credit_card,
+            title: '${a.name} payment overdue',
+            value: a.card!.statementRemaining == null ? 'Pay now' : V2.money(a.card!.statementRemaining!, currency: a.currency, hidden: hidden),
+            detail: a.card!.dueDate == null ? 'the bank says it\'s late' : 'was due ${DateFormat.MMMd().format(a.card!.dueDate!)}',
+            color: V2.red(context),
+            onTap: () => _open(V2AccountScreen(account: a)),
+          ),
       if ((_amazonAtRisk ?? 0) > 0)
         _AttentionTile(
           icon: Icons.receipt_long_outlined,
@@ -234,7 +248,7 @@ class V2HomeScreenState extends State<V2HomeScreen> with WidgetsBindingObserver 
               const SizedBox(height: 12),
               V2Chips<String>(options: _periods, selected: _period, onSelected: _selectPeriod),
               AnimatedSize(
-                duration: V2.medium,
+                duration: V2Motion.of(context, V2.medium),
                 curve: V2.ease,
                 alignment: Alignment.topCenter,
                 child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -243,6 +257,15 @@ class V2HomeScreenState extends State<V2HomeScreen> with WidgetsBindingObserver 
                     for (final (i, w) in attention.indexed)
                       Padding(padding: const EdgeInsets.only(bottom: 8), child: V2FadeIn(delay: Duration(milliseconds: 40 * i), child: w)),
                   ],
+                  if (upcoming.any((u) => u.days >= 0)) ...[
+                    V2Section('Coming up', action: 'All bills', onAction: () => _open(const BillsScreen())),
+                    V2FadeIn(
+                      child: V2Group(children: [
+                        for (final u in upcoming.where((u) => u.days >= 0).take(4))
+                          UpcomingRow(item: u, hidden: hidden, onTap: () => _open(u.account != null ? V2AccountScreen(account: u.account!) : const BillsScreen())),
+                      ]),
+                    ),
+                  ],
                   if (review.isNotEmpty) ...[
                     const V2Section('To review'),
                     V2FadeIn(child: V2Group(children: review)),
@@ -250,23 +273,22 @@ class V2HomeScreenState extends State<V2HomeScreen> with WidgetsBindingObserver 
                 ]),
               ),
               const V2Section('Accounts'),
-              if (accounts.isEmpty)
-                provider.isLoading ? const V2Skeleton(rows: 3) : const V2Message('No accounts yet.')
-              else
-                V2FadeIn(child: _accountGroups(accounts, hidden)),
+              V2Handoff(
+                ready: accounts.isNotEmpty || !provider.isLoading,
+                placeholder: const V2Skeleton(rows: 3),
+                child: accounts.isEmpty ? const V2Message('No accounts yet.') : _accountGroups(accounts, hidden),
+              ),
               V2Section('Recent', action: 'See all', onAction: widget.onSeeAllTransactions),
-              if (_recent == null)
-                const V2Skeleton(rows: 4)
-              else if (_recent!.isEmpty)
-                const V2Message('No transactions yet.')
-              else
-                V2FadeIn(
-                  delay: const Duration(milliseconds: 60),
-                  child: V2Group(children: [
-                    for (final t in _recent!)
-                      V2TransactionRow(t: t, hidden: hidden, mergeTransfer: true, onTap: () => showTransactionSheet(context, t, onChanged: () => refresh())),
-                  ]),
-                ),
+              V2Handoff(
+                ready: _recent != null,
+                placeholder: const V2Skeleton(rows: 6),
+                child: (_recent ?? const []).isEmpty
+                    ? const V2Message('No transactions yet.')
+                    : V2Group(children: [
+                        for (final t in _recent!)
+                          V2TransactionRow(t: t, hidden: hidden, mergeTransfer: true, onTap: () => showTransactionSheet(context, t, onChanged: () => refresh())),
+                      ]),
+              ),
             ],
           ),
         ),
@@ -317,11 +339,11 @@ class V2HomeScreenState extends State<V2HomeScreen> with WidgetsBindingObserver 
             V2AnimatedText(V2.money(liability ? -total.abs() : total, hidden: hidden, decimals: 0),
                 style: TextStyle(fontSize: 15, fontWeight: FontWeight.w500, fontFeatures: V2.tabular, color: liability ? V2.red(context) : null)),
             const SizedBox(width: 4),
-            AnimatedRotation(turns: open ? 0.5 : 0, duration: V2.medium, curve: V2.ease, child: Icon(Icons.expand_more, size: 20, color: V2.subtle(context))),
+            AnimatedRotation(turns: open ? 0.5 : 0, duration: V2Motion.of(context, V2.medium), curve: V2.ease, child: Icon(Icons.expand_more, size: 20, color: V2.subtle(context))),
           ]),
         ),
         AnimatedSize(
-          duration: V2.medium,
+          duration: V2Motion.of(context, V2.medium),
           curve: V2.ease,
           alignment: Alignment.topCenter,
           child: !open

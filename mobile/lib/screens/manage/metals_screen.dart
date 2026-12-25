@@ -14,6 +14,7 @@ import '../../theme/sure_spacing.dart';
 import '../../theme/sure_tokens.dart';
 import '../../utils/money_masker.dart';
 import '../../widgets/sure_list_group.dart';
+import '../../v2/motion.dart';
 import 'catalog_widgets.dart';
 
 class MetalItem {
@@ -306,10 +307,10 @@ class _MetalEditorState extends State<_MetalEditor> {
           Text(widget.item == null ? 'Add gold or silver' : 'Edit', style: Theme.of(context).textTheme.titleLarge),
           const SizedBox(height: SureSpacing.lg),
           if (widget.item == null) ...[
-            SegmentedButton<String>(
-              segments: [for (final m in metalNames.entries) ButtonSegment(value: m.key, label: Text(m.value))],
-              selected: {_metal},
-              onSelectionChanged: (s) => _setMetal(s.first),
+            V2Segmented<String>(
+              segments: [for (final m in metalNames.entries) (m.key, m.value, null)],
+              selected: _metal,
+              onChanged: _setMetal,
             ),
             const SizedBox(height: SureSpacing.lg),
           ],

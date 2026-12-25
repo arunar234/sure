@@ -12,6 +12,7 @@ import '../utils/amount_parser.dart';
 import '../utils/money_masker.dart';
 import '../widgets/money_text.dart';
 import '../l10n/app_localizations.dart';
+import '../v2/motion.dart';
 
 class RecentTransactionsScreen extends StatefulWidget {
   const RecentTransactionsScreen({super.key});
@@ -101,30 +102,14 @@ class _RecentTransactionsScreenState extends State<RecentTransactionsScreen> {
       appBar: AppBar(
         title: Text(l.recentTransactionsTitle),
         actions: [
-          PopupMenuButton<int>(
-            initialValue: _transactionLimit,
-            icon: const Icon(Icons.filter_list),
+          V2MenuButton<int>(
+            icon: Icons.filter_list,
             tooltip: l.recentTransactionsDisplayLimit,
-            onSelected: (int value) {
-              setState(() {
-                _transactionLimit = value;
-              });
-            },
-            itemBuilder: (context) => _limitOptions.map((limit) {
-              return PopupMenuItem<int>(
-                value: limit,
-                child: Row(
-                  children: [
-                    if (limit == _transactionLimit)
-                      Icon(Icons.check, color: colorScheme.primary, size: 20)
-                    else
-                      const SizedBox(width: 20),
-                    const SizedBox(width: 8),
-                    Text(l.recentTransactionsShowN(limit)),
-                  ],
-                ),
-              );
-            }).toList(),
+            items: [
+              for (final limit in _limitOptions)
+                V2MenuItem(limit, l.recentTransactionsShowN(limit), selected: limit == _transactionLimit),
+            ],
+            onSelected: (value) => setState(() => _transactionLimit = value),
           ),
         ],
       ),

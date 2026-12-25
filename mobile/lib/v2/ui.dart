@@ -7,6 +7,9 @@ import 'package:intl/intl.dart';
 import '../theme/sure_colors.dart';
 import '../utils/money_masker.dart';
 import 'api.dart';
+import 'motion.dart';
+
+export 'motion.dart';
 
 /// Shared look of the redesigned screens: grouped cards, large titles, a teal
 /// accent, money in tabular figures, colors that meet WCAG AA contrast, and
@@ -37,6 +40,20 @@ class V2 {
   static Color amber(BuildContext c) => readable(const Color(0xFFFFB340), card(c));
 
   static const tabular = [FontFeature.tabularFigures()];
+
+  /// A text field with no box of its own, for one that sits inside a card.
+  /// Every border is named because the theme supplies each separately.
+  static InputDecoration bareField(BuildContext c, String hint) => InputDecoration(
+        hintText: hint,
+        hintStyle: TextStyle(color: subtle(c).withValues(alpha: 0.7), fontWeight: FontWeight.w400),
+        filled: false,
+        isDense: true,
+        contentPadding: const EdgeInsets.symmetric(vertical: 10),
+        border: InputBorder.none,
+        enabledBorder: InputBorder.none,
+        focusedBorder: InputBorder.none,
+        disabledBorder: InputBorder.none,
+      );
 
   // --- Contrast (WCAG 2.x) -------------------------------------------------
 
@@ -119,7 +136,7 @@ class _V2PressableState extends State<V2Pressable> {
         HapticFeedback.selectionClick();
         widget.onTap!();
       },
-      child: AnimatedScale(scale: _down ? widget.scale : 1, duration: V2.fast, curve: V2.ease, child: widget.child),
+      child: AnimatedScale(scale: _down && !V2Motion.reduced(context) ? widget.scale : 1, duration: V2.fast, curve: V2.ease, child: widget.child),
     );
   }
 }
@@ -133,6 +150,7 @@ class V2FadeIn extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (V2Motion.reduced(context)) return child;
     final total = V2.medium + delay;
     final start = delay.inMicroseconds / total.inMicroseconds;
     return TweenAnimationBuilder<double>(
@@ -156,7 +174,7 @@ class V2AnimatedText extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => AnimatedSwitcher(
-        duration: V2.medium,
+        duration: V2Motion.of(context, V2.medium),
         switchInCurve: V2.ease,
         switchOutCurve: Curves.easeIn,
         layoutBuilder: (current, previous) => Stack(alignment: Alignment.centerLeft, children: [...previous, if (current != null) current]),
@@ -236,15 +254,25 @@ class _V2RowState extends State<V2Row> {
 }
 
 class V2LargeTitle extends StatelessWidget {
-  const V2LargeTitle(this.text, {super.key, this.trailing});
+  const V2LargeTitle(this.text, {super.key, this.trailing}) : _plain = false;
+
+  /// Only the text, for a row that lays out its own space.
+  const V2LargeTitle.plain(this.text, {super.key})
+      : trailing = null,
+        _plain = true;
   final String text;
   final Widget? trailing;
+  final bool _plain;
+
+  static const _style = TextStyle(fontSize: 32, fontWeight: FontWeight.w700, letterSpacing: -0.5);
 
   @override
-  Widget build(BuildContext context) => Padding(
+  Widget build(BuildContext context) => _plain
+      ? Padding(padding: const EdgeInsets.only(left: 4), child: Text(text, style: _style))
+      : Padding(
         padding: const EdgeInsets.fromLTRB(4, 4, 4, 6),
         child: Row(children: [
-          Expanded(child: Text(text, style: const TextStyle(fontSize: 32, fontWeight: FontWeight.w700, letterSpacing: -0.5))),
+          Expanded(child: Text(text, style: _style)),
           if (trailing != null) trailing!,
         ]),
       );
@@ -276,43 +304,6 @@ class V2DayHeader extends StatelessWidget {
         padding: const EdgeInsets.fromLTRB(4, 18, 4, 6),
         child: Text(V2.dayLabel(date).toUpperCase(),
             style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, letterSpacing: 0.3, color: V2.subtle(context))),
-      );
-}
-
-class V2Chips<T> extends StatelessWidget {
-  const V2Chips({super.key, required this.options, required this.selected, required this.onSelected});
-  final List<(T, String)> options;
-  final T selected;
-  final ValueChanged<T> onSelected;
-
-  @override
-  Widget build(BuildContext context) => SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        child: Row(children: [
-          for (final (value, label) in options)
-            Padding(
-              padding: const EdgeInsets.only(right: 6),
-              child: V2Pressable(
-                onTap: () => onSelected(value),
-                scale: 0.94,
-                child: AnimatedContainer(
-                  duration: V2.fast,
-                  curve: V2.ease,
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                  decoration: BoxDecoration(
-                    color: value == selected ? V2.accent(context) : V2.card(context),
-                    borderRadius: BorderRadius.circular(16),
-                  ),
-                  child: Text(label,
-                      style: TextStyle(
-                        fontSize: 13,
-                        fontWeight: value == selected ? FontWeight.w600 : FontWeight.w400,
-                        color: value == selected ? V2.onAccent(context) : null,
-                      )),
-                ),
-              ),
-            ),
-        ]),
       );
 }
 
@@ -440,13 +431,21 @@ class V2LineChart extends StatefulWidget {
 }
 
 class _V2LineChartState extends State<V2LineChart> with SingleTickerProviderStateMixin {
-  late final AnimationController _draw = AnimationController(vsync: this, duration: V2.slow)..forward();
+  late final AnimationController _draw = AnimationController(vsync: this, duration: V2.slow);
   int? _index;
+
+  void _drawIn() => V2Motion.reduced(context) ? _draw.value = 1 : _draw.forward(from: 0);
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_draw.isDismissed) _drawIn();
+  }
 
   @override
   void didUpdateWidget(V2LineChart old) {
     super.didUpdateWidget(old);
-    if (!identical(old.points, widget.points)) _draw.forward(from: 0);
+    if (!identical(old.points, widget.points)) _drawIn();
   }
 
   @override
@@ -572,7 +571,13 @@ class V2Skeleton extends StatefulWidget {
 }
 
 class _V2SkeletonState extends State<V2Skeleton> with SingleTickerProviderStateMixin {
-  late final AnimationController _c = AnimationController(vsync: this, duration: const Duration(milliseconds: 1100))..repeat(reverse: true);
+  late final AnimationController _c = AnimationController(vsync: this, duration: const Duration(milliseconds: 1100), value: 0.5);
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    V2Motion.reduced(context) ? _c.stop() : _c.repeat(reverse: true);
+  }
 
   @override
   void dispose() {

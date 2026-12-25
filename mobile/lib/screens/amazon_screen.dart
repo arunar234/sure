@@ -10,9 +10,9 @@ import '../theme/sure_colors.dart';
 import '../theme/sure_spacing.dart';
 import '../theme/sure_tokens.dart';
 import '../utils/money_masker.dart';
+import '../v2/ui.dart';
 import '../widgets/sure_button.dart';
 import '../widgets/sure_card.dart';
-import '../widgets/sure_chip.dart';
 
 /// Amazon refund reconciliation, matching the web Amazon page: money at risk,
 /// returns grouped by bucket, and a native Amazon browser (iOS) that syncs
@@ -121,9 +121,9 @@ class _AmazonScreenState extends State<AmazonScreen> {
         title: Text(l.amazonTitle),
         actions: [
           if (data != null && data.accountNames.isNotEmpty)
-            PopupMenuButton<String>(
+            V2MenuButton<String>(
               onSelected: (_) => _reparse(),
-              itemBuilder: (_) => [PopupMenuItem(value: 'reparse', child: Text(l.amazonReparse))],
+              items: [V2MenuItem('reparse', l.amazonReparse, icon: Icons.refresh)],
             ),
         ],
       ),
@@ -150,7 +150,7 @@ class _AmazonScreenState extends State<AmazonScreen> {
 
     final children = <Widget>[];
     if (_loading && data == null) {
-      children.add(const Padding(padding: EdgeInsets.all(48), child: Center(child: CircularProgressIndicator())));
+      children.add(const V2Skeleton(rows: 7));
     }
     if (_error != null) {
       children.add(SureCard(
@@ -188,13 +188,11 @@ class _AmazonScreenState extends State<AmazonScreen> {
       ]);
       final view = _view ?? (data.moneyAtRisk > 0 || data.recentOrders.isEmpty ? 'refunds' : 'orders');
       children.addAll([
-        Row(children: [
-          for (final v in const [('orders', 'Orders'), ('refunds', 'Returns & refunds')])
-            Padding(
-              padding: const EdgeInsets.only(right: SureSpacing.md),
-              child: SureChip(label: v.$2, selected: view == v.$1, onSelected: (_) => setState(() => _view = v.$1)),
-            ),
-        ]),
+        V2Segmented<String>(
+          segments: const [('orders', 'Orders', null), ('refunds', 'Returns & refunds', null)],
+          selected: view,
+          onChanged: (v) => setState(() => _view = v),
+        ),
         const SizedBox(height: SureSpacing.lg),
       ]);
       if (view == 'orders') {
@@ -234,7 +232,7 @@ class _AmazonScreenState extends State<AmazonScreen> {
           padding: const EdgeInsets.symmetric(horizontal: SureSpacing.xl, vertical: SureSpacing.sm),
           child: Row(children: [
             Expanded(child: Text(l.amazonIncludeStoreCard)),
-            Switch.adaptive(
+            V2Switch(
               value: _includeStoreCard,
               onChanged: (v) {
                 setState(() => _includeStoreCard = v);
@@ -244,19 +242,10 @@ class _AmazonScreenState extends State<AmazonScreen> {
           ]),
         ),
         const SizedBox(height: SureSpacing.lg),
-        SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          child: Row(children: [
-            for (final b in data.buckets)
-              Padding(
-                padding: const EdgeInsets.only(right: SureSpacing.md),
-                child: SureChip(
-                  label: '${b.label} (${b.count})',
-                  selected: b.key == bucket,
-                  onSelected: (_) => setState(() => _bucket = b.key),
-                ),
-              ),
-          ]),
+        V2Chips<String>(
+          options: [for (final b in data.buckets) (b.key, '${b.label} (${b.count})')],
+          selected: bucket,
+          onSelected: (k) => setState(() => _bucket = k),
         ),
         const SizedBox(height: SureSpacing.lg),
         if (info != null) ...[
@@ -326,15 +315,10 @@ class _AmazonScreenState extends State<AmazonScreen> {
         ]),
       ),
       const SizedBox(height: SureSpacing.lg),
-      SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        child: Row(children: [
-          for (final f in const [('all', 'All'), ('amazon', 'Amazon'), ('whole_foods', 'Whole Foods')])
-            Padding(
-              padding: const EdgeInsets.only(right: SureSpacing.md),
-              child: SureChip(label: f.$2, selected: _orderFilter == f.$1, onSelected: (_) => setState(() => _orderFilter = f.$1)),
-            ),
-        ]),
+      V2Chips<String>(
+        options: const [('all', 'All'), ('amazon', 'Amazon'), ('whole_foods', 'Whole Foods')],
+        selected: _orderFilter,
+        onSelected: (f) => setState(() => _orderFilter = f),
       ),
       const SizedBox(height: SureSpacing.lg),
       if (orders.isEmpty)

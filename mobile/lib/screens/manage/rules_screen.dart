@@ -7,6 +7,7 @@ import '../../services/catalog_service.dart';
 import '../../theme/sure_colors.dart';
 import '../../theme/sure_spacing.dart';
 import '../../widgets/sure_list_group.dart';
+import '../../v2/motion.dart';
 import 'catalog_widgets.dart';
 
 /// Names for everything a rule can point at, so it reads as a sentence.
@@ -197,7 +198,7 @@ class _RulesScreenState extends State<RulesScreen> {
               SureListRow(
                 title: r.name ?? (r.conditions.isEmpty ? 'All transactions' : 'If ${r.conditions.map((c) => describeCondition(c, _lookups)).join(' and ')}'),
                 subtitle: r.actions.map((a) => describeAction(a, _lookups)).join(' · '),
-                trailing: Switch.adaptive(value: r.active, onChanged: (v) => _toggle(r, v)),
+                trailing: V2Switch(value: r.active, onChanged: (v) => _toggle(r, v)),
                 onTap: () => _open(r),
               ),
           ]),
@@ -409,11 +410,11 @@ class _RuleEditorScreenState extends State<RuleEditorScreen> {
     return null;
   }
 
-  Future<void> _save({bool runOnPast = false}) async {
+  Future<bool> _save({bool runOnPast = false}) async {
     final problem = _problem();
     if (problem != null) {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(problem)));
-      return;
+      return false;
     }
     setState(() => _busy = true);
     final saved = await runCatalogAction(context, (t) async {
@@ -427,12 +428,13 @@ class _RuleEditorScreenState extends State<RuleEditorScreen> {
       if (runOnPast) await widget.service.applyRule(t, rule.id);
       return rule;
     }, tokenLoader: widget.accessTokenLoader);
-    if (!mounted) return;
+    if (!mounted) return saved != null;
     setState(() => _busy = false);
     if (saved != null) {
       if (runOnPast) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Saved. Running on past transactions now.')));
       Navigator.pop(context, true);
     }
+    return saved != null;
   }
 
   Future<void> _delete() async {
@@ -476,7 +478,7 @@ class _RuleEditorScreenState extends State<RuleEditorScreen> {
           ),
           const SizedBox(height: SureSpacing.md),
           SureListGroup(children: [
-            SureListRow(title: 'On', subtitle: 'Runs on new transactions as they sync', trailing: Switch.adaptive(value: _active, onChanged: (v) => setState(() => _active = v))),
+            SureListRow(title: 'On', subtitle: 'Runs on new transactions as they sync', trailing: V2Switch(value: _active, onChanged: (v) => setState(() => _active = v))),
           ]),
         ],
       ),
@@ -484,9 +486,9 @@ class _RuleEditorScreenState extends State<RuleEditorScreen> {
         child: Padding(
           padding: const EdgeInsets.fromLTRB(SureSpacing.xl, SureSpacing.sm, SureSpacing.xl, SureSpacing.md),
           child: Row(children: [
-            Expanded(child: OutlinedButton(onPressed: _busy ? null : () => _save(runOnPast: true), child: const Text('Save & run on past'))),
+            Expanded(child: V2ProgressButton(label: 'Save & run on past', outlined: true, onPressed: _busy ? null : () => _save(runOnPast: true))),
             const SizedBox(width: SureSpacing.md),
-            Expanded(child: FilledButton(onPressed: _busy ? null : _save, child: const Text('Save'))),
+            Expanded(child: V2ProgressButton(label: 'Save', doneLabel: 'Saved', onPressed: _busy ? null : _save)),
           ]),
         ),
       ),

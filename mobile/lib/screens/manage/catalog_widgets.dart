@@ -6,6 +6,7 @@ import '../../services/catalog_service.dart';
 import '../../theme/sure_colors.dart';
 import '../../theme/sure_spacing.dart';
 import '../../theme/sure_tokens.dart';
+import '../../v2/ui.dart';
 
 /// The colors the server offers for categories, tags and merchants.
 const catalogColors = ['#e99537', '#4da568', '#6471eb', '#db5a54', '#df4e92', '#c44fe9', '#eb5429', '#61c9ea', '#805dee', '#6ad28a'];
@@ -80,20 +81,26 @@ Future<T?> runCatalogAction<T>(BuildContext context, Future<T> Function(String t
   return null;
 }
 
+/// Asks before something that can't be undone. Confirming takes a hold, so a
+/// stray tap can't delete anything.
 Future<bool> confirmDestructive(BuildContext context, {required String title, required String message, String action = 'Delete'}) async {
-  final ok = await showDialog<bool>(
+  final ok = await showModalBottomSheet<bool>(
     context: context,
-    builder: (ctx) => AlertDialog(
-      title: Text(title),
-      content: Text(message),
-      actions: [
-        TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
-        TextButton(
-          onPressed: () => Navigator.pop(ctx, true),
-          style: TextButton.styleFrom(foregroundColor: SureColors.of(ctx).palette.destructive),
-          child: Text(action),
-        ),
-      ],
+    isScrollControlled: true,
+    showDragHandle: true,
+    builder: (ctx) => SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(SureSpacing.xxl, 0, SureSpacing.xxl, SureSpacing.xl),
+        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Text(title, style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w700)),
+          const SizedBox(height: SureSpacing.md),
+          Text(message, style: TextStyle(fontSize: 15, height: 1.4, color: SureColors.of(ctx).palette.textSecondary)),
+          const SizedBox(height: SureSpacing.xxl),
+          V2HoldButton(label: action, onConfirmed: () => Navigator.pop(ctx, true)),
+          const SizedBox(height: SureSpacing.sm),
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+        ]),
+      ),
     ),
   );
   return ok == true;
@@ -228,10 +235,12 @@ class CatalogListScaffold extends StatelessWidget {
             if (header != null) header!,
             if (error != null)
               Padding(padding: const EdgeInsets.all(SureSpacing.xl), child: Text(error!, style: TextStyle(color: palette.destructive)))
-            else if (loading)
-              const Padding(padding: EdgeInsets.all(48), child: Center(child: CircularProgressIndicator()))
             else
-              ...children,
+              V2Handoff(
+                ready: !loading,
+                placeholder: const V2Skeleton(rows: 7),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: loading ? const [] : children),
+              ),
           ],
         ),
       ),

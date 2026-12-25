@@ -15,7 +15,9 @@ import '../services/biometric_service.dart';
 import '../services/preferences_service.dart';
 import '../services/user_service.dart';
 import 'log_viewer_screen.dart';
+import '../v2/motion.dart';
 import 'manage/bank_sync_screen.dart';
+import 'manage/catalog_widgets.dart';
 import 'manage/categories_screen.dart';
 import 'manage/merchants_screen.dart';
 import 'manage/metals_screen.dart';
@@ -254,27 +256,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   Future<void> _handleClearLocalData(BuildContext context) async {
     final l = AppLocalizations.of(context);
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (context) {
-        final l = AppLocalizations.of(context);
-        return AlertDialog(
-        title: Text(l.settingsClearDataTitle),
-        content: Text(l.settingsClearDataContent),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: Text(l.commonCancel),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(context, true),
-            style: TextButton.styleFrom(
-              foregroundColor: Theme.of(context).colorScheme.error,
-            ),
-            child: Text(l.settingsClearData),
-          ),
-        ],
-      );},
+    final confirmed = await confirmDestructive(
+      context,
+      title: l.settingsClearDataTitle,
+      message: l.settingsClearDataContent,
+      action: l.settingsClearData,
     );
 
     if (confirmed == true && context.mounted) {
@@ -336,28 +322,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   Future<void> _handleResetAccount(BuildContext context) async {
     final l = AppLocalizations.of(context);
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (context) {
-        final dl = AppLocalizations.of(context);
-        return AlertDialog(
-          title: Text(dl.settingsResetAccount),
-          content: Text(dl.settingsResetAccountContent),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context, false),
-              child: Text(dl.commonCancel),
-            ),
-            TextButton(
-              onPressed: () => Navigator.pop(context, true),
-              style: TextButton.styleFrom(
-                foregroundColor: Theme.of(context).colorScheme.error,
-              ),
-              child: Text(dl.settingsResetAccount),
-            ),
-          ],
-        );
-      },
+    final confirmed = await confirmDestructive(
+      context,
+      title: l.settingsResetAccount,
+      message: l.settingsResetAccountContent,
+      action: l.settingsResetAccount,
     );
 
     if (confirmed != true || !context.mounted) return;
@@ -408,28 +377,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   Future<void> _handleDeleteAccount(BuildContext context) async {
     final l = AppLocalizations.of(context);
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (context) {
-        final dl = AppLocalizations.of(context);
-        return AlertDialog(
-          title: Text(dl.settingsDeleteAccountTitle),
-          content: Text(dl.settingsDeleteAccountConfirmContent),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context, false),
-              child: Text(dl.commonCancel),
-            ),
-            TextButton(
-              onPressed: () => Navigator.pop(context, true),
-              style: TextButton.styleFrom(
-                foregroundColor: Theme.of(context).colorScheme.error,
-              ),
-              child: Text(dl.settingsDeleteAccount),
-            ),
-          ],
-        );
-      },
+    final confirmed = await confirmDestructive(
+      context,
+      title: l.settingsDeleteAccountTitle,
+      message: l.settingsDeleteAccountConfirmContent,
+      action: l.settingsDeleteAccount,
     );
 
     if (confirmed != true || !context.mounted) return;
@@ -772,7 +724,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ),
           ),
 
-          SwitchListTile(
+          V2SwitchTile(
             secondary: const Icon(Icons.view_list),
             title: Text(l.settingsGroupByAccountType),
             subtitle: Text(l.settingsGroupByAccountTypeSubtitle),
@@ -790,28 +742,17 @@ class _SettingsScreenState extends State<SettingsScreen> {
               return ListTile(
                 leading: const Icon(Icons.brightness_6_outlined),
                 title: Text(l.settingsThemeLabel),
-                trailing: SegmentedButton<ThemeMode>(
-                  segments: [
-                    ButtonSegment(
-                      value: ThemeMode.light,
-                      icon: const Icon(Icons.light_mode, size: 18),
-                      tooltip: l.settingsThemeLight,
-                    ),
-                    ButtonSegment(
-                      value: ThemeMode.system,
-                      icon: const Icon(Icons.brightness_auto, size: 18),
-                      tooltip: l.settingsThemeSystem,
-                    ),
-                    ButtonSegment(
-                      value: ThemeMode.dark,
-                      icon: const Icon(Icons.dark_mode, size: 18),
-                      tooltip: l.settingsThemeDark,
-                    ),
-                  ],
-                  selected: {themeProvider.themeMode},
-                  onSelectionChanged: (modes) =>
-                      themeProvider.setThemeMode(modes.first),
-                  showSelectedIcon: false,
+                trailing: SizedBox(
+                  width: 156,
+                  child: V2Segmented<ThemeMode>(
+                    segments: [
+                      (ThemeMode.light, l.settingsThemeLight, Icons.light_mode),
+                      (ThemeMode.system, l.settingsThemeSystem, Icons.brightness_auto),
+                      (ThemeMode.dark, l.settingsThemeDark, Icons.dark_mode),
+                    ],
+                    selected: themeProvider.themeMode,
+                    onChanged: themeProvider.setThemeMode,
+                  ),
                 ),
               );
             },
@@ -886,7 +827,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               ),
             ),
           ),
-          SwitchListTile(
+          V2SwitchTile(
             secondary: const Icon(Icons.visibility_off_outlined),
             title: Text(l.settingsPrivacyHideAmountsLabel),
             subtitle: Text(l.settingsPrivacyHideAmountsContent),
@@ -895,7 +836,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 context.read<PrivacyProvider>().setHidden(value),
           ),
           if (_biometricSupported)
-            SwitchListTile(
+            V2SwitchTile(
               secondary: const Icon(Icons.fingerprint),
               title: Text(l.settingsBiometricLabel),
               subtitle: Text(l.settingsBiometricEnableContent),

@@ -10,6 +10,7 @@ import 'package:sure_mobile/screens/manage/rules_screen.dart';
 import 'package:sure_mobile/services/accounts_service.dart';
 import 'package:sure_mobile/services/catalog_service.dart';
 import 'package:sure_mobile/theme/sure_theme.dart';
+import 'package:sure_mobile/v2/motion.dart';
 
 final _categories = {
   'categories': [
@@ -103,6 +104,8 @@ void main() {
     await tester.pumpWidget(_app(MerchantsScreen(service: service, accessTokenLoader: () async => 't')));
     await tester.pumpAndSettle();
     expect(find.text('Starbucks'), findsOneWidget);
+    await tester.tap(find.byTooltip('Search'));
+    await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField), 'corner');
     await tester.pump();
     expect(find.text('Starbucks'), findsNothing);
@@ -124,7 +127,7 @@ void main() {
     expect(find.text('If Name contains “starbucks”'), findsOneWidget);
     expect(find.text('Set category to Restaurants'), findsOneWidget);
 
-    await tester.tap(find.byType(Switch));
+    await tester.tap(find.byType(V2Switch));
     await tester.pumpAndSettle();
     final patch = requests.lastWhere((r) => r.method == 'PATCH');
     expect(patch.url.path, '/api/v1/rules/r1');

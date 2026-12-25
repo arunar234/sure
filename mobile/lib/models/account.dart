@@ -1,5 +1,65 @@
 import '../utils/json_parsing.dart';
 
+/// A credit card's current bill, as its bank reports it.
+class CardBill {
+  const CardBill({
+    this.known = false,
+    this.statementBalance,
+    this.statementRemaining,
+    this.statementDate,
+    this.minimumPayment,
+    this.dueDate,
+    this.apr,
+    this.lastPaymentAmount,
+    this.lastPaymentDate,
+    this.overdue = false,
+    this.creditLimit,
+  });
+
+  /// The bank shares the bill, not only the credit limit.
+  final bool known;
+  final double? statementBalance;
+
+  /// The statement less a payment made since it closed.
+  final double? statementRemaining;
+  final DateTime? statementDate;
+  final double? minimumPayment;
+  final DateTime? dueDate;
+  final double? apr;
+  final double? lastPaymentAmount;
+  final DateTime? lastPaymentDate;
+  final bool overdue;
+  final double? creditLimit;
+
+  bool get paid => statementRemaining != null && statementRemaining! <= 0;
+
+  /// Whole days until the payment is due; negative once it has passed.
+  int? daysUntilDue([DateTime? now]) {
+    if (dueDate == null) return null;
+    final n = now ?? DateTime.now();
+    return DateTime.utc(dueDate!.year, dueDate!.month, dueDate!.day).difference(DateTime.utc(n.year, n.month, n.day)).inDays;
+  }
+
+  static CardBill? fromJson(dynamic json) {
+    if (json is! Map) return null;
+    double? n(String k) => (json[k] as num?)?.toDouble();
+    DateTime? d(String k) => DateTime.tryParse(json[k]?.toString() ?? '');
+    return CardBill(
+      known: json['bill_known'] == true,
+      statementBalance: n('statement_balance'),
+      statementRemaining: n('statement_remaining'),
+      statementDate: d('statement_date'),
+      minimumPayment: n('minimum_payment'),
+      dueDate: d('due_date'),
+      apr: n('apr'),
+      lastPaymentAmount: n('last_payment_amount'),
+      lastPaymentDate: d('last_payment_date'),
+      overdue: json['overdue'] == true,
+      creditLimit: n('credit_limit'),
+    );
+  }
+}
+
 class Account {
   final String id;
   final String name;
@@ -27,6 +87,9 @@ class Account {
   final String? mask;
   final double? availableBalance;
 
+  /// Bill details for a credit card, when known.
+  final CardBill? card;
+
   bool get isActive => status == null || status == 'active';
   final String? institutionName;
   final String? institutionDomain;
@@ -53,6 +116,7 @@ class Account {
     this.lastSyncedAt,
     this.mask,
     this.availableBalance,
+    this.card,
     this.institutionName,
     this.institutionDomain,
     this.createdAt,
@@ -89,6 +153,7 @@ class Account {
       lastSyncedAt: JsonParsing.parseDateTime(json['last_synced_at']),
       mask: JsonParsing.parseString(json['mask']),
       availableBalance: (json['available_balance'] as num?)?.toDouble(),
+      card: CardBill.fromJson(json['card']),
       institutionName: JsonParsing.parseString(json['institution_name']),
       institutionDomain: JsonParsing.parseString(json['institution_domain']),
       createdAt: JsonParsing.parseDateTime(json['created_at']),

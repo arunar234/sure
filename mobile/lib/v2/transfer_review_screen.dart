@@ -22,6 +22,7 @@ class TransferReviewScreen extends StatefulWidget {
 class _TransferReviewScreenState extends State<TransferReviewScreen> {
   List<PendingTransfer>? _items;
   final Set<String> _busy = {};
+  final Set<String> _confirmed = {};
   String? _error;
 
   Future<AuditorApi?> _api() async {
@@ -47,16 +48,22 @@ class _TransferReviewScreenState extends State<TransferReviewScreen> {
     }
   }
 
-  Future<void> _decide(PendingTransfer t, bool confirm) async {
+  Future<bool> _decide(PendingTransfer t, bool confirm) async {
     final messenger = ScaffoldMessenger.of(context);
     setState(() => _busy.add(t.id));
     try {
       final api = await _api();
-      if (api == null) return;
+      if (api == null) return false;
       await api.decideTransfer(t.id, confirm: confirm);
+      if (confirm && mounted) {
+        setState(() => _confirmed.add(t.id));
+        await Future<void>.delayed(V2ConfirmFill.duration + const Duration(milliseconds: 350));
+      }
       if (mounted) setState(() => _items!.removeWhere((x) => x.id == t.id));
+      return true;
     } catch (_) {
       messenger.showSnackBar(const SnackBar(content: Text("Couldn't save. Check your connection and try again.")));
+      return false;
     } finally {
       if (mounted) setState(() => _busy.remove(t.id));
     }
@@ -89,7 +96,7 @@ class _TransferReviewScreenState extends State<TransferReviewScreen> {
                   padding: const EdgeInsets.only(bottom: 10),
                   child: V2FadeIn(
                     delay: Duration(milliseconds: 30 * i.clamp(0, 10)),
-                    child: V2Card(
+                    child: V2ConfirmFill(show: _confirmed.contains(t.id), child: V2Card(
                       padding: const EdgeInsets.all(14),
                       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                         Row(children: [
@@ -101,15 +108,16 @@ class _TransferReviewScreenState extends State<TransferReviewScreen> {
                         const SizedBox(height: 4),
                         Text('${DateFormat.yMMMd().format(t.date)} · ${t.fromName}', maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12.5, color: V2.subtle(context))),
                         const SizedBox(height: 10),
-                        _busy.contains(t.id)
-                            ? const Center(child: SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2)))
-                            : Row(children: [
-                                Expanded(child: OutlinedButton(onPressed: () => _decide(t, false), child: const Text('Not a transfer'))),
+                        IgnorePointer(
+                            // Either answer locks both buttons while it saves.
+                            ignoring: _busy.contains(t.id),
+                            child: Row(children: [
+                                Expanded(child: V2ProgressButton(label: 'Not a transfer', outlined: true, onPressed: () => _decide(t, false))),
                                 const SizedBox(width: 10),
-                                Expanded(child: FilledButton(onPressed: () => _decide(t, true), child: const Text('Confirm'))),
-                              ]),
+                                Expanded(child: V2ProgressButton(label: 'Confirm', doneLabel: 'Confirmed', onPressed: () => _decide(t, true))),
+                              ])),
                       ]),
-                    ),
+                    )),
                   ),
                 ),
           ],

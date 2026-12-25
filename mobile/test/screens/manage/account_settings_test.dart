@@ -13,6 +13,7 @@ import 'package:sure_mobile/screens/manage/account_settings_screen.dart';
 import 'package:sure_mobile/screens/manage/manage_accounts_screen.dart';
 import 'package:sure_mobile/services/accounts_service.dart';
 import 'package:sure_mobile/theme/sure_theme.dart';
+import 'package:sure_mobile/v2/motion.dart';
 
 Map<String, dynamic> rsu({bool excluded = false, String status = 'active'}) => {
       'id': 'rsu', 'name': 'AMAZON RSU', 'balance': r'$50,000.00', 'currency': 'USD',
@@ -40,12 +41,12 @@ void main() {
     }));
 
     await tester.pumpWidget(app(AccountSettingsScreen(account: Account.fromJson(rsu()), service: service, accessTokenLoader: () async => 't')));
-    await tester.tap(find.widgetWithText(SwitchListTile, 'Count in net worth'));
+    await tester.tap(find.widgetWithText(V2SwitchTile, 'Count in net worth'));
     await tester.pumpAndSettle();
 
     expect(requests.single.method, 'PATCH');
     expect(jsonDecode(requests.single.body), {'exclude_from_net_worth': true});
-    expect(tester.widget<SwitchListTile>(find.widgetWithText(SwitchListTile, 'Count in net worth')).value, isFalse);
+    expect(tester.widget<V2SwitchTile>(find.widgetWithText(V2SwitchTile, 'Count in net worth')).value, isFalse);
   });
 
   testWidgets('sync now asks the server to sync the account', (tester) async {

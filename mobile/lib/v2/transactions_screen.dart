@@ -161,19 +161,12 @@ class V2TransactionsScreenState extends State<V2TransactionsScreen> {
     final delta = (_spentThisMonth != null && _spentLastMonthSoFar != null) ? _spentThisMonth! - _spentLastMonthSoFar! : null;
 
     final children = <Widget>[
-      const V2LargeTitle('Transactions'),
-      TextField(
+      V2ExpandingSearch(
+        title: const FittedBox(fit: BoxFit.scaleDown, child: V2LargeTitle.plain('Transactions')),
+        hint: 'Search merchants, names, amounts',
         onChanged: _onSearch,
-        decoration: InputDecoration(
-          hintText: 'Search merchants, names, amounts',
-          prefixIcon: const Icon(Icons.search, size: 20),
-          isDense: true,
-          filled: true,
-          fillColor: V2.card(context),
-          border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide.none),
-        ),
       ),
-      const SizedBox(height: 10),
+      const SizedBox(height: 4),
       V2Chips<TxnFilter>(
         options: [
           (TxnFilter.all, 'All'),
@@ -209,29 +202,16 @@ class V2TransactionsScreenState extends State<V2TransactionsScreen> {
       if (_error != null) V2Message(_error!, isError: true),
     ];
 
-    if (_items.isEmpty && _error == null) {
-      children.add(_loading || _page == 0 ? const Padding(padding: EdgeInsets.only(top: 14), child: V2Skeleton(rows: 6)) : const V2Message('Nothing here.'));
-    } else {
-      DateTime? day;
-      var group = <Widget>[];
-      void flush() {
-        if (group.isNotEmpty) children.add(V2Group(children: group));
-        group = [];
-      }
-      // A confirmed transfer shows once (its outgoing leg, as "From → To").
-      final visible = _items.where((t) => !(t.isConfirmedTransfer && t.signedCents > 0));
-      for (final t in visible) {
-        final d = DateTime(t.date.year, t.date.month, t.date.day);
-        if (day != d) {
-          flush();
-          children.add(V2DayHeader(d));
-          day = d;
-        }
-        group.add(V2TransactionRow(t: t, hidden: hidden, mergeTransfer: true, onTap: () => showTransactionSheet(context, t, onChanged: reload)));
-      }
-      flush();
-      if (_page < _totalPages) children.add(const Padding(padding: EdgeInsets.all(16), child: Center(child: CircularProgressIndicator(strokeWidth: 2))));
-    }
+    // Only the first groups fade in over the placeholder; the rest go straight
+    // into the list, which builds them as they scroll into view.
+    final rows = _rows(hidden);
+    children
+      ..add(V2Handoff(
+        ready: _page > 0 || _error != null,
+        placeholder: const Padding(padding: EdgeInsets.only(top: 14), child: V2Skeleton(rows: 6)),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: rows.take(6).toList()),
+      ))
+      ..addAll(rows.skip(6));
 
     return Scaffold(
       body: SafeArea(bottom: false, child: NotificationListener<ScrollNotification>(
@@ -251,5 +231,30 @@ class V2TransactionsScreenState extends State<V2TransactionsScreen> {
       ),
       ),
     );
+  }
+
+  List<Widget> _rows(bool hidden) {
+    if (_items.isEmpty) return [if (_error == null) const V2Message('Nothing here.')];
+    final children = <Widget>[];
+    DateTime? day;
+    var group = <Widget>[];
+    void flush() {
+      if (group.isNotEmpty) children.add(V2Group(children: group));
+      group = [];
+    }
+    // A confirmed transfer shows once (its outgoing leg, as "From → To").
+    final visible = _items.where((t) => !t.splitParent && !(t.isConfirmedTransfer && t.signedCents > 0));
+    for (final t in visible) {
+      final d = DateTime(t.date.year, t.date.month, t.date.day);
+      if (day != d) {
+        flush();
+        children.add(V2DayHeader(d));
+        day = d;
+      }
+      group.add(V2TransactionRow(t: t, hidden: hidden, mergeTransfer: true, onTap: () => showTransactionSheet(context, t, onChanged: reload)));
+    }
+    flush();
+    if (_page < _totalPages) children.add(const Padding(padding: EdgeInsets.all(16), child: Center(child: CircularProgressIndicator(strokeWidth: 2))));
+    return children;
   }
 }

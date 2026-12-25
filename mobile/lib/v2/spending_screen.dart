@@ -1,0 +1,198 @@
+import 'dart:math' as math;
+
+import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
+import 'package:provider/provider.dart';
+
+import '../providers/auth_provider.dart';
+import '../providers/privacy_provider.dart';
+import 'api.dart';
+import 'ui.dart';
+
+/// A month's spending by category, each against what's usual for it.
+class SpendingScreen extends StatefulWidget {
+  const SpendingScreen({super.key, this.api});
+  final AuditorApi? api;
+
+  @override
+  State<SpendingScreen> createState() => _SpendingScreenState();
+}
+
+class _SpendingScreenState extends State<SpendingScreen> {
+  static final _now = DateTime.now();
+  late final List<(int, String)> _months = [
+    for (var i = 0; i < 6; i++) (i, i == 0 ? 'This month' : DateFormat.MMMM().format(DateTime(_now.year, _now.month - i, 1))),
+  ];
+  int _month = 0;
+  SpendingComparison? _data;
+  String? _error;
+  final Set<String> _open = {};
+
+  Future<AuditorApi?> _api() async {
+    if (widget.api != null) return widget.api;
+    final token = await context.read<AuthProvider>().getValidAccessToken();
+    return token == null ? null : AuditorApi(token: token);
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _load());
+  }
+
+  Future<void> _load() async {
+    final month = _month;
+    try {
+      final api = await _api();
+      if (api == null) return;
+      final data = await api.spending(DateTime(_now.year, _now.month - month, 1), DateTime(_now.year, _now.month - month + 1, 0));
+      if (mounted && month == _month) setState(() { _data = data; _error = null; });
+    } catch (_) {
+      if (mounted && month == _month) setState(() => _error = "Couldn't load spending. Check Tailscale and pull to retry.");
+    }
+  }
+
+  void _select(int month) {
+    setState(() {
+      _month = month;
+      _data = null;
+      _error = null;
+      _open.clear();
+    });
+    _load();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final hidden = context.watch<PrivacyProvider>().hidden;
+    final d = _data;
+    return Scaffold(
+      appBar: AppBar(title: const Text('Spending')),
+      body: RefreshIndicator(
+        onRefresh: _load,
+        child: ListView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: const EdgeInsets.fromLTRB(V2.pad, 0, V2.pad, 40),
+          children: [
+            V2Chips<int>(options: _months, selected: _month, onSelected: _select),
+            const SizedBox(height: 10),
+            if (_error != null) V2Message(_error!, isError: true),
+            if (_error == null) V2Handoff(ready: d != null, placeholder: const V2Skeleton(rows: 7), child: d == null ? const SizedBox() : _body(d, hidden)),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _body(SpendingComparison d, bool hidden) {
+    if (d.rows.isEmpty) return const V2Message('No spending in this month.');
+    final change = d.comparable && d.normal != null ? d.total - d.normal! : null;
+    final biggest = d.rows.fold<double>(0, (m, r) => math.max(m, math.max(r.total, d.comparable ? r.normal ?? 0 : 0)));
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      V2Card(
+        padding: const EdgeInsets.all(14),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text('Spent ${DateFormat.MMMd().format(d.start)} to ${DateFormat.MMMd().format(d.end)}', style: TextStyle(fontSize: 13, color: V2.subtle(context))),
+          Text(V2.money(d.total, hidden: hidden), style: const TextStyle(fontSize: 30, fontWeight: FontWeight.w700, letterSpacing: -0.5, fontFeatures: V2.tabular)),
+          if (change != null)
+            Text('${V2.money(change.abs(), hidden: hidden, decimals: 0)} ${change >= 0 ? 'more' : 'less'} than usual',
+                style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: change > 0 ? V2.red(context) : V2.green(context)))
+          else
+            Text('Not enough history before this month to say what’s usual.', style: TextStyle(fontSize: 13, color: V2.subtle(context))),
+        ]),
+      ),
+      if (change != null)
+        Padding(
+          padding: const EdgeInsets.fromLTRB(4, 14, 4, 6),
+          child: Row(children: [
+            Container(width: 2, height: 12, color: V2.subtle(context)),
+            const SizedBox(width: 7),
+            Expanded(
+              child: Text(d.baselineStart == null ? 'marks what’s usual' : 'marks what’s usual, from spending since ${DateFormat.yMMM().format(d.baselineStart!)}', style: TextStyle(fontSize: 12.5, color: V2.subtle(context))),
+            ),
+          ]),
+        )
+      else
+        const SizedBox(height: 14),
+      V2Card(
+        child: Column(children: [
+          for (final r in d.rows) _row(r, biggest, d.comparable, hidden),
+        ]),
+      ),
+    ]);
+  }
+
+  Widget _row(SpendingRow r, double biggest, bool comparable, bool hidden) {
+    final open = _open.contains(r.name);
+    final parts = r.children.length > 1 ? r.children : const <SpendingRow>[];
+    return Column(children: [
+      V2Row(
+        onTap: parts.isEmpty ? null : () => setState(() => open ? _open.remove(r.name) : _open.add(r.name)),
+        child: _line(r, biggest, comparable, hidden, trailing: parts.isEmpty ? const SizedBox(width: 20) : AnimatedRotation(
+          turns: open ? 0.5 : 0,
+          duration: V2Motion.of(context, V2.medium),
+          curve: V2.ease,
+          child: Icon(Icons.expand_more, size: 20, color: V2.subtle(context)),
+        )),
+      ),
+      AnimatedSize(
+        duration: V2Motion.of(context, V2.medium),
+        curve: V2.ease,
+        alignment: Alignment.topCenter,
+        child: !open
+            ? const SizedBox(width: double.infinity)
+            : Padding(
+                padding: const EdgeInsets.fromLTRB(30, 0, 14, 8),
+                child: Column(children: [
+                  for (final c in parts) Padding(padding: const EdgeInsets.symmetric(vertical: 6), child: _line(c, biggest, comparable, hidden, name: c.name == r.name ? '${r.name} (general)' : null, trailing: const SizedBox(width: 20))),
+                ]),
+              ),
+      ),
+    ]);
+  }
+
+  Widget _line(SpendingRow r, double biggest, bool comparable, bool hidden, {String? name, required Widget trailing}) {
+    final change = comparable ? r.change : null;
+    final notable = change != null && change.abs() >= math.max(20, (r.normal ?? 0) * 0.15);
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Row(children: [
+        Expanded(child: Text(name ?? r.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w500))),
+        const SizedBox(width: 8),
+        Text(V2.money(r.total, hidden: hidden, decimals: 0), style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600, fontFeatures: V2.tabular)),
+        trailing,
+      ]),
+      const SizedBox(height: 6),
+      _Bar(value: r.total, usual: comparable ? r.normal : null, max: biggest, color: V2.hexColor(r.color, V2.accent(context))),
+      if (notable)
+        Padding(
+          padding: const EdgeInsets.only(top: 4),
+          child: Text('${V2.money(change.abs(), hidden: hidden, decimals: 0)} ${change > 0 ? 'more' : 'less'} than usual', style: TextStyle(fontSize: 12, color: change > 0 ? V2.red(context) : V2.green(context))),
+        ),
+    ]);
+  }
+}
+
+class _Bar extends StatelessWidget {
+  const _Bar({required this.value, required this.max, required this.color, this.usual});
+  final double value;
+  final double? usual;
+  final double max;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) => TweenAnimationBuilder<double>(
+        tween: Tween(begin: 0, end: max <= 0 ? 0 : value / max),
+        duration: V2Motion.of(context, V2.slow),
+        curve: V2.ease,
+        builder: (context, f, _) => LayoutBuilder(
+          builder: (context, box) => SizedBox(
+            height: 12,
+            child: Stack(alignment: Alignment.centerLeft, children: [
+              Container(height: 6, decoration: BoxDecoration(color: V2.separator(context), borderRadius: BorderRadius.circular(3))),
+              Container(width: box.maxWidth * f, height: 6, decoration: BoxDecoration(color: V2.readable(color, V2.card(context), ratio: 3), borderRadius: BorderRadius.circular(3))),
+              if (usual != null && usual! > 0 && max > 0) Positioned(left: (box.maxWidth * usual! / max).clamp(0, box.maxWidth - 2), child: Container(width: 2, height: 12, color: V2.subtle(context))),
+            ]),
+          ),
+        ),
+      );
+}

@@ -6,6 +6,7 @@ import '../../services/catalog_service.dart';
 import '../../theme/sure_colors.dart';
 import '../../theme/sure_spacing.dart';
 import '../../widgets/sure_list_group.dart';
+import '../../v2/motion.dart';
 import 'catalog_widgets.dart';
 
 /// Settings › Merchants: yours and the ones your bank named. Rename, set a
@@ -126,8 +127,9 @@ class _MerchantsScreenState extends State<MerchantsScreen> {
       actions: [IconButton(tooltip: 'Merge merchants', icon: const Icon(Icons.call_merge), onPressed: (_merchants?.length ?? 0) < 2 ? null : _merge)],
       header: Padding(
         padding: const EdgeInsets.only(bottom: SureSpacing.md),
-        child: TextField(
-          decoration: const InputDecoration(prefixIcon: Icon(Icons.search), hintText: 'Search merchants', isDense: true, border: OutlineInputBorder()),
+        child: V2ExpandingSearch(
+          title: Text(_merchants == null ? '' : '${_merchants!.length} merchants', style: TextStyle(color: palette.textSecondary)),
+          hint: 'Search merchants',
           onChanged: (v) => setState(() => _query = v),
         ),
       ),

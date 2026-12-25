@@ -43,7 +43,6 @@ class _BankSyncScreenState extends State<BankSyncScreen> {
   late final BankConnectionsService _service = widget.service ?? BankConnectionsService();
   List<BankConnection>? _connections;
   String? _error;
-  bool _syncingAll = false;
 
   Future<String?> _token() => (widget.accessTokenLoader ?? context.read<AuthProvider>().getValidAccessToken)();
 
@@ -94,22 +93,21 @@ class _BankSyncScreenState extends State<BankSyncScreen> {
     }
   }
 
-  Future<void> _syncAll() async {
+  Future<bool> _syncAll() async {
     final token = await _token();
-    if (token == null || !mounted) return;
+    if (token == null || !mounted) return false;
     AccountsProvider? accounts;
     try {
       accounts = context.read<AccountsProvider>();
     } on ProviderNotFoundException {
       accounts = null;
     }
-    setState(() => _syncingAll = true);
     final ok = await BankSyncService().syncAndWait(accessToken: token);
-    if (!mounted) return;
-    setState(() => _syncingAll = false);
+    if (!mounted) return ok;
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(ok ? 'All accounts are up to date.' : "The sync didn't finish. Check each connection below.")));
     await accounts?.fetchAccounts(accessToken: token, forceSync: true);
     await _load();
+    return ok;
   }
 
   @override
@@ -138,14 +136,12 @@ class _BankSyncScreenState extends State<BankSyncScreen> {
                   ]),
                 ),
                 const SizedBox(width: 10),
-                _syncingAll
-                    ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2))
-                    : FilledButton(onPressed: _syncAll, child: const Text('Sync')),
+                SizedBox(width: 104, child: V2ProgressButton(label: 'Sync', onPressed: _syncAll)),
               ]),
             ),
             const V2Section('Connections'),
             if (_error != null) V2Message(_error!, isError: true),
-            if (list == null && _error == null) const V2Message('Loading…'),
+            if (list == null && _error == null) const V2Skeleton(rows: 4),
             if (list != null && list.isEmpty) const V2Message('No bank connections yet. Tap + to add one.'),
             if (list != null && list.isNotEmpty)
               V2Group(children: [

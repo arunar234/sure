@@ -10,6 +10,7 @@ import '../../services/api_config.dart';
 import '../../services/catalog_service.dart' show CatalogException;
 import '../../theme/sure_colors.dart';
 import '../../widgets/sure_list_group.dart';
+import '../../v2/motion.dart';
 import 'catalog_widgets.dart';
 
 /// The household's preferences as the web Preferences page has them.
@@ -248,7 +249,7 @@ class _PreferencesScreenState extends State<PreferencesScreen> {
                 SureListRow(
                   title: 'Count investing as spending',
                   subtitle: 'Money moved into investment accounts shows in spending',
-                  trailing: Switch.adaptive(
+                  trailing: V2Switch(
                     value: p.investmentContributionsAsSpending,
                     onChanged: _saving ? null : (v) => _save({'investment_contributions_as_spending': v}),
                   ),

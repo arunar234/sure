@@ -12,6 +12,7 @@ import '../../theme/sure_colors.dart';
 import '../../theme/sure_spacing.dart';
 import '../../theme/sure_tokens.dart';
 import '../../utils/money_masker.dart';
+import '../../v2/motion.dart';
 import '../../widgets/sure_list_group.dart';
 
 /// One account's settings: name, whether it counts in net worth and reports,
@@ -179,7 +180,7 @@ class _Toggle extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return SwitchListTile.adaptive(
+    return V2SwitchTile(
       contentPadding: const EdgeInsets.symmetric(horizontal: SureSpacing.xs),
       title: Text(title),
       subtitle: Text(subtitle),

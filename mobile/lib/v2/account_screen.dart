@@ -9,9 +9,11 @@ import '../providers/accounts_provider.dart';
 import '../providers/auth_provider.dart';
 import '../providers/privacy_provider.dart';
 import '../screens/manage/account_settings_screen.dart';
+import '../screens/manage/bank_sync_screen.dart';
 import '../screens/transaction_form_screen.dart';
 import '../services/trades_service.dart';
 import 'api.dart';
+import 'bills_screen.dart';
 import 'transaction_sheet.dart';
 import 'ui.dart';
 
@@ -204,21 +206,21 @@ class _V2AccountScreenState extends State<V2AccountScreen> {
                 _loadBalances();
               }),
               const SizedBox(height: 16),
+              if (a.accountType == 'credit_card') _CardBillSection(account: a, hidden: hidden),
               if (_isInvestment)
-                SizedBox(width: double.infinity, child: SegmentedButton<_Tab>(
-                  segments: const [
-                    ButtonSegment(value: _Tab.holdings, label: Text('Holdings')),
-                    ButtonSegment(value: _Tab.trades, label: Text('Trades')),
-                    ButtonSegment(value: _Tab.activity, label: Text('Activity')),
-                  ],
-                  selected: {_tab},
-                  showSelectedIcon: false,
-                  onSelectionChanged: (s) => setState(() => _tab = s.first),
-                )),
+                V2Segmented<_Tab>(
+                  segments: const [(_Tab.holdings, 'Holdings', null), (_Tab.trades, 'Trades', null), (_Tab.activity, 'Activity', null)],
+                  selected: _tab,
+                  onChanged: (t) => setState(() => _tab = t),
+                ),
               if (_error != null) V2Message(_error!, isError: true),
               AnimatedSwitcher(
-                duration: V2.medium,
+                duration: V2Motion.of(context, V2.medium),
                 switchInCurve: V2.ease,
+                layoutBuilder: (current, previous) => Stack(alignment: Alignment.topCenter, children: [
+                  for (final p in previous) Positioned(top: 0, left: 0, right: 0, child: p),
+                  if (current != null) current,
+                ]),
                 transitionBuilder: (child, anim) => FadeTransition(opacity: anim, child: child),
                 child: Column(
                   key: ValueKey(_tab),
@@ -251,29 +253,30 @@ class _V2AccountScreenState extends State<V2AccountScreen> {
   List<Widget> _activity(bool hidden) {
     final children = <Widget>[
       const SizedBox(height: 12),
-      TextField(
+      V2ExpandingSearch(
+        title: const Padding(padding: EdgeInsets.only(left: 4), child: Text('Activity', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700))),
+        hint: 'Search transactions',
         onChanged: _onSearch,
-        decoration: InputDecoration(
-          hintText: 'Search transactions',
-          prefixIcon: const Icon(Icons.search, size: 20),
-          isDense: true,
-          filled: true,
-          fillColor: V2.card(context),
-          border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide.none),
-        ),
+      ),
+      V2Handoff(
+        ready: _page > 0 || _error != null,
+        placeholder: const Padding(padding: EdgeInsets.only(top: 12), child: V2Skeleton()),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: _activityRows(hidden)),
       ),
     ];
-    if (_txns.isEmpty) {
-      children.add(_loadingTxns || _page == 0 ? const Padding(padding: EdgeInsets.only(top: 12), child: V2Skeleton()) : const V2Message('No transactions.'));
-      return children;
-    }
+    return children;
+  }
+
+  List<Widget> _activityRows(bool hidden) {
+    if (_txns.isEmpty) return [if (_error == null) const V2Message('No transactions.')];
+    final children = <Widget>[];
     DateTime? day;
     var group = <Widget>[];
     void flush() {
       if (group.isNotEmpty) children.add(V2Group(children: group));
       group = [];
     }
-    for (final t in _txns) {
+    for (final t in _txns.where((t) => !t.splitParent)) {
       final d = DateTime(t.date.year, t.date.month, t.date.day);
       if (day != d) {
         flush();
@@ -289,7 +292,16 @@ class _V2AccountScreenState extends State<V2AccountScreen> {
 
   List<Widget> _holdingsList(bool hidden) {
     final h = _holdings;
-    if (h == null) return [const Padding(padding: EdgeInsets.only(top: 12), child: V2Skeleton())];
+    return [
+      V2Handoff(
+        ready: h != null,
+        placeholder: const Padding(padding: EdgeInsets.only(top: 12), child: V2Skeleton()),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: h == null ? const [] : _holdingRows(h, hidden)),
+      ),
+    ];
+  }
+
+  List<Widget> _holdingRows(List<Holding> h, bool hidden) {
     if (h.isEmpty) return [const V2Message('No holdings reported.')];
     final total = h.fold<double>(0, (s, x) => s + x.value);
     final known = h.where((x) => x.hasCost);
@@ -359,7 +371,16 @@ class _V2AccountScreenState extends State<V2AccountScreen> {
 
   List<Widget> _tradesList(bool hidden) {
     final t = _trades;
-    if (t == null) return [const Padding(padding: EdgeInsets.only(top: 12), child: V2Skeleton())];
+    return [
+      V2Handoff(
+        ready: t != null,
+        placeholder: const Padding(padding: EdgeInsets.only(top: 12), child: V2Skeleton()),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: t == null ? const [] : _tradeRows(t, hidden)),
+      ),
+    ];
+  }
+
+  List<Widget> _tradeRows(List<Trade> t, bool hidden) {
     if (t.isEmpty) return [const V2Message('No trades yet.')];
     final children = <Widget>[];
     DateTime? day;
@@ -402,5 +423,106 @@ class _V2AccountScreenState extends State<V2AccountScreen> {
     if (m < 60) return '$m min ago';
     if (m < 1440) return '${m ~/ 60} h ago';
     return DateFormat.MMMd().format(t.toLocal());
+  }
+}
+
+/// The card's bill: what's owed on the statement, by when, and at what APR.
+/// When the bank hasn't shared it, says how to turn that on.
+class _CardBillSection extends StatelessWidget {
+  const _CardBillSection({required this.account, required this.hidden});
+  final Account account;
+  final bool hidden;
+
+  @override
+  Widget build(BuildContext context) {
+    final card = account.card;
+    if (card == null || !card.known) {
+      if (account.providerName != 'plaid') return const SizedBox();
+      return Padding(
+        padding: const EdgeInsets.only(bottom: 16),
+        child: V2Card(
+          onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const BankSyncScreen())),
+          padding: const EdgeInsets.all(14),
+          child: Row(children: [
+            Icon(Icons.event_outlined, color: V2.subtle(context)),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                const Text('Add the due date and APR', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
+                Text('In Bank sync, open ${account.institutionName ?? 'this bank'} and tap Share more data.', style: TextStyle(fontSize: 13, color: V2.subtle(context))),
+              ]),
+            ),
+            Icon(Icons.chevron_right, size: 18, color: V2.subtle(context)),
+          ]),
+        ),
+      );
+    }
+
+    String money(double v) => V2.money(v, currency: account.currency, hidden: hidden);
+    final days = card.daysUntilDue();
+    final late = card.overdue || (days != null && days < 0 && !card.paid);
+    final headline = card.paid
+        ? 'Statement paid'
+        : late
+            ? 'Payment overdue'
+            : days == null
+                ? 'Statement'
+                : dueLabel(days, card.dueDate!);
+    final color = card.paid ? V2.green(context) : (late ? V2.red(context) : (days != null && days <= 3 ? V2.amber(context) : null));
+    final used = card.creditLimit != null && card.creditLimit! > 0 ? (account.balanceAsDouble.abs() / card.creditLimit!).clamp(0.0, 1.0) : null;
+
+    Widget fact(String label, String value) => Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+          child: Row(children: [
+            Expanded(child: Text(label, style: TextStyle(fontSize: 14.5, color: V2.subtle(context)))),
+            Text(value, style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w500, fontFeatures: V2.tabular)),
+          ]),
+        );
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 16),
+      child: V2FadeIn(
+        child: V2Card(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(14, 14, 14, 8),
+              child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Expanded(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text(headline, style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: color)),
+                    if (card.dueDate != null && !card.paid) Text(DateFormat('EEEE, MMMM d').format(card.dueDate!), style: TextStyle(fontSize: 13, color: V2.subtle(context))),
+                  ]),
+                ),
+                if (card.statementRemaining != null)
+                  Text(money(card.statementRemaining!), style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700, fontFeatures: V2.tabular)),
+              ]),
+            ),
+            if (card.statementBalance != null)
+              fact('Statement balance${card.statementDate == null ? '' : ', ${DateFormat.MMMd().format(card.statementDate!)}'}', money(card.statementBalance!)),
+            if (card.minimumPayment != null) fact('Minimum payment', money(card.minimumPayment!)),
+            if (card.lastPaymentAmount != null)
+              fact('Last payment${card.lastPaymentDate == null ? '' : ', ${DateFormat.MMMd().format(card.lastPaymentDate!)}'}', money(card.lastPaymentAmount!)),
+            if (card.apr != null) fact('Purchase APR', '${NumberFormat('0.##').format(card.apr)}%'),
+            if (used != null)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(14, 8, 14, 14),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(3),
+                    child: TweenAnimationBuilder<double>(
+                      tween: Tween(begin: 0, end: used),
+                      duration: V2Motion.of(context, V2.slow),
+                      curve: V2.ease,
+                      builder: (context, v, _) => LinearProgressIndicator(value: v, minHeight: 6, backgroundColor: V2.separator(context), color: used > 0.3 ? V2.amber(context) : V2.accent(context)),
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Text('${(used * 100).round()}% of your ${V2.money(card.creditLimit!, currency: account.currency, hidden: hidden, decimals: 0)} limit used', style: TextStyle(fontSize: 12.5, color: V2.subtle(context))),
+                ]),
+              ),
+          ]),
+        ),
+      ),
+    );
   }
 }
