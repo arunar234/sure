@@ -58,6 +58,7 @@ if recurring_transaction.merchant.present?
   json.merchant do
     json.id recurring_transaction.merchant.id
     json.name recurring_transaction.merchant.name
+    json.logo_url recurring_transaction.merchant.try(:logo_url).presence
   end
 else
   json.merchant nil

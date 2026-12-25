@@ -887,7 +887,10 @@ Rails.application.routes.draw do
       end
       resources :rejected_transfers, only: [ :index, :show ]
       resources :valuations, only: [ :index, :create, :update, :show ]
-      resources :recurring_transactions, only: [ :index, :show, :create, :update, :destroy ]
+      resources :recurring_transactions, only: [ :index, :show, :create, :update, :destroy ] do
+        post :dismiss, on: :member
+        post :from_transaction, on: :collection
+      end
       resources :family_exports, only: [ :index, :show, :create ] do
         get :download, on: :member
       end

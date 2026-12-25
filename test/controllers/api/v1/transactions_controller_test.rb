@@ -1463,6 +1463,21 @@ end
     assert rows.all? { |t| t.key?("pending") }
   end
 
+  test "update excludes a transaction from budgets and counts it again" do
+    entry = @account.entries.create!(name: "One-off", date: Date.current, amount: 12, currency: "USD", entryable: Transaction.new)
+
+    patch api_v1_transaction_url(entry.transaction), params: { transaction: { excluded: true } }, headers: api_headers(@api_key), as: :json
+    assert_response :success
+    assert entry.reload.excluded?
+
+    patch api_v1_transaction_url(entry.transaction), params: { transaction: { notes: "kept" } }, headers: api_headers(@api_key), as: :json
+    assert entry.reload.excluded?, "an update that doesn't mention excluded leaves it alone"
+
+    patch api_v1_transaction_url(entry.transaction), params: { transaction: { excluded: false } }, headers: api_headers(@api_key), as: :json
+    assert_response :success
+    assert_not entry.reload.excluded?
+  end
+
   private
 
     def foreign_category

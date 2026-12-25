@@ -319,7 +319,7 @@ class Api::V1::TransactionsController < Api::V1::BaseController
     def transaction_params
       params.require(:transaction).permit(
         :date, :amount, :name, :description, :notes, :currency,
-        :category_id, :merchant_id, :nature, :user_modified, tag_ids: []
+        :category_id, :merchant_id, :nature, :user_modified, :excluded, tag_ids: []
       )
     end
 
@@ -372,6 +372,11 @@ class Api::V1::TransactionsController < Api::V1::BaseController
           # "not provided" from "explicitly set to empty"
         }.compact_blank
       }
+
+      # Left out of budgets and reports; false has to survive the compact below
+      if transaction_params.key?(:excluded)
+        entry_params[:excluded] = ActiveModel::Type::Boolean.new.cast(transaction_params[:excluded]) || false
+      end
 
       # Only update amount if provided
       if transaction_params[:amount].present?

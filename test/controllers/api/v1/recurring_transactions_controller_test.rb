@@ -558,6 +558,57 @@ class Api::V1::RecurringTransactionsControllerTest < ActionDispatch::Integration
     assert_equal "record_not_found", response_data["error"]
   end
 
+  test "dismissing a detected bill keeps a marker so it isn't suggested again" do
+    @recurring_transaction.update!(manual: false)
+
+    post dismiss_api_v1_recurring_transaction_url(@recurring_transaction), headers: api_headers(@api_key)
+
+    assert_response :no_content
+    assert_equal "ended", @recurring_transaction.reload.status
+  end
+
+  test "dismissing a typed bill deletes it" do
+    post dismiss_api_v1_recurring_transaction_url(@recurring_transaction), headers: api_headers(@api_key)
+
+    assert_response :no_content
+    assert_not RecurringTransaction.exists?(@recurring_transaction.id)
+  end
+
+  test "dismissing needs write scope and the right family" do
+    post dismiss_api_v1_recurring_transaction_url(@recurring_transaction), headers: api_headers(@read_only_api_key)
+    assert_response :forbidden
+
+    other = families(:empty).recurring_transactions.create!(
+      name: "Other", amount: 5, currency: "USD", expected_day_of_month: 1,
+      last_occurrence_date: Date.current, next_expected_date: 1.month.from_now.to_date, status: "active"
+    )
+    post dismiss_api_v1_recurring_transaction_url(other), headers: api_headers(@api_key)
+    assert_response :not_found
+  end
+
+  test "tracks a transaction as a monthly bill, once" do
+    entry = @account.entries.create!(name: "OpenAI", date: Date.current, amount: 22.06, currency: "USD", entryable: Transaction.new)
+
+    assert_difference -> { @family.recurring_transactions.count }, 1 do
+      post from_transaction_api_v1_recurring_transactions_url, params: { transaction_id: entry.entryable_id }, headers: api_headers(@api_key), as: :json
+    end
+    assert_response :created
+    assert_equal "OpenAI", response.parsed_body["name"]
+    assert_equal "active", response.parsed_body["status"]
+
+    post from_transaction_api_v1_recurring_transactions_url, params: { transaction_id: entry.entryable_id }, headers: api_headers(@api_key), as: :json
+    assert_response :conflict
+  end
+
+  test "can't track another family's transaction" do
+    account = families(:empty).accounts.create!(name: "X", balance: 0, currency: "USD", accountable: Depository.new)
+    entry = account.entries.create!(name: "Nope", date: Date.current, amount: 1, currency: "USD", entryable: Transaction.new)
+
+    post from_transaction_api_v1_recurring_transactions_url, params: { transaction_id: entry.entryable_id }, headers: api_headers(@api_key), as: :json
+
+    assert_response :not_found
+  end
+
   private
 
     def valid_recurring_transaction_params

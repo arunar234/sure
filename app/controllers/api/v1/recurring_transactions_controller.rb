@@ -2,6 +2,7 @@
 
 class Api::V1::RecurringTransactionsController < Api::V1::BaseController
   include Pagy::Backend
+  include Api::V1::TransactionLookup
 
   # The model knows more statuses (suggested, paused, ended), but those are
   # lifecycle states owned by detection and the web UI; the API writes only
@@ -9,9 +10,9 @@ class Api::V1::RecurringTransactionsController < Api::V1::BaseController
   WRITABLE_STATUSES = %w[active inactive].freeze
 
   before_action :ensure_read_scope, only: %i[index show]
-  before_action :ensure_write_scope, only: %i[create update destroy]
+  before_action :ensure_write_scope, only: %i[create update destroy dismiss from_transaction]
   before_action :set_readable_recurring_transaction, only: :show
-  before_action :set_writable_recurring_transaction, only: %i[update destroy]
+  before_action :set_writable_recurring_transaction, only: %i[update destroy dismiss]
 
   def index
     return render_invalid_account_filter if params[:account_id].present? && !valid_uuid?(params[:account_id])
@@ -138,6 +139,38 @@ class Api::V1::RecurringTransactionsController < Api::V1::BaseController
       error: "internal_server_error",
       message: "Internal server error"
     }, status: :internal_server_error
+  end
+
+  # Removes a bill for good, as the web does: a detected one is left as an
+  # `ended` marker so detection doesn't suggest it again, a typed one is deleted.
+  def dismiss
+    if @recurring_transaction.manual?
+      @recurring_transaction.destroy!
+    else
+      @recurring_transaction.update!(status: "ended")
+    end
+
+    head :no_content
+  end
+
+  # Marks a transaction as repeating monthly, with its history filled in.
+  def from_transaction
+    load_accessible_transaction(params[:transaction_id])
+    return if performed?
+
+    unless @entry.account.permission_for(current_resource_owner).in?([ :owner, :full_control ])
+      return render json: { error: "forbidden", message: "You do not have write access to this account" }, status: :forbidden
+    end
+    if @transaction.transfer?
+      return render json: { error: "validation_failed", message: "Transfers can't be tracked as bills" }, status: :unprocessable_entity
+    end
+
+    @recurring_transaction = RecurringTransaction.create_from_transaction(@transaction)
+    render :show, status: :created
+  rescue ActiveRecord::RecordNotUnique
+    render json: { error: "conflict", message: "This is already in your bills" }, status: :conflict
+  rescue ActiveRecord::RecordInvalid => e
+    render json: { error: "validation_failed", message: e.record.errors.full_messages.to_sentence }, status: :unprocessable_entity
   end
 
   private

@@ -35,6 +35,24 @@ class Api::V1::AccountsControllerTest < ActionDispatch::IntegrationTest
     assert_equal "unauthorized", response_body["error"]
   end
 
+  test "gives a credit card's bill, and null for other accounts" do
+    plaid_account = plaid_accounts(:one)
+    account = plaid_account.current_account
+    account.update!(accountable: CreditCard.new, family: @user.family)
+    AccountProvider.find_or_create_by!(account: account, provider: plaid_account)
+    plaid_account.update!(raw_liabilities_payload: { "credit" => { "last_statement_balance" => 340.43, "next_payment_due_date" => "2027-01-14" } })
+
+    get "/api/v1/accounts/#{account.id}", headers: { "X-Api-Key" => @api_key.plain_key }
+
+    assert_response :success
+    card = response.parsed_body["card"]
+    assert_equal 340.43, card["statement_balance"]
+    assert_equal "2027-01-14", card["due_date"]
+
+    get "/api/v1/accounts/#{accounts(:depository).id}", headers: { "X-Api-Key" => @api_key.plain_key }
+    assert_nil response.parsed_body["card"]
+  end
+
   test "should require read_accounts scope" do
     api_key_without_read = ApiKey.new(
       user: @user,
