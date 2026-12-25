@@ -49,6 +49,8 @@ json.kind transaction.kind
 json.excluded transaction.entry.excluded?
 split_parent_ids = local_assigns[:split_parent_ids]
 json.split_parent split_parent_ids ? split_parent_ids.include?(transaction.entry.id) : transaction.entry.split_parent?
+# One part of a split: edited through /split, which accepts any part's id
+json.split_child transaction.entry.split_child?
 
 # Account information
 json.account do
