@@ -7,6 +7,7 @@ import '../../theme/sure_colors.dart';
 import '../../theme/sure_spacing.dart';
 import '../../widgets/sure_list_group.dart';
 import 'catalog_widgets.dart';
+import '../../v2/transitions.dart';
 
 /// Settings › Categories: parents with their subcategories. Add, edit,
 /// delete (moving transactions elsewhere) and merge.
@@ -53,6 +54,7 @@ class _CategoriesScreenState extends State<CategoriesScreen> {
   Future<void> _edit([CatalogCategory? category]) async {
     final saved = await showModalBottomSheet<bool>(
       context: context,
+      sheetAnimationStyle: v2SheetStyle(context),
       isScrollControlled: true,
       useSafeArea: true,
       showDragHandle: true,
@@ -71,6 +73,7 @@ class _CategoriesScreenState extends State<CategoriesScreen> {
   Future<bool> _delete(CatalogCategory category) async {
     final choice = await showModalBottomSheet<String>(
       context: context,
+      sheetAnimationStyle: v2SheetStyle(context),
       showDragHandle: true,
       builder: (ctx) => SafeArea(
         child: Column(mainAxisSize: MainAxisSize.min, children: [
@@ -267,6 +270,7 @@ class _TagsScreenState extends State<TagsScreen> {
     var color = tag?.color ?? catalogColors[(_tags?.length ?? 0) % catalogColors.length];
     final result = await showModalBottomSheet<String>(
       context: context,
+      sheetAnimationStyle: v2SheetStyle(context),
       isScrollControlled: true,
       useSafeArea: true,
       showDragHandle: true,

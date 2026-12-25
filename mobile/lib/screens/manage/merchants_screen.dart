@@ -8,6 +8,7 @@ import '../../theme/sure_spacing.dart';
 import '../../widgets/sure_list_group.dart';
 import '../../v2/motion.dart';
 import 'catalog_widgets.dart';
+import '../../v2/transitions.dart';
 
 /// Settings › Merchants: yours and the ones your bank named. Rename, set a
 /// website (for the logo), remove, and merge duplicates.
@@ -50,6 +51,7 @@ class _MerchantsScreenState extends State<MerchantsScreen> {
     final website = TextEditingController(text: merchant.websiteUrl ?? '');
     final result = await showModalBottomSheet<String>(
       context: context,
+      sheetAnimationStyle: v2SheetStyle(context),
       isScrollControlled: true,
       useSafeArea: true,
       showDragHandle: true,

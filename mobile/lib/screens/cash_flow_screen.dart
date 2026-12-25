@@ -246,7 +246,7 @@ class _CashFlowScreenState extends State<CashFlowScreen> {
 
     return Scaffold(
       appBar: AppBar(title: Text(l.cashFlowTitle)),
-      body: RefreshIndicator(
+      body: RefreshIndicator.adaptive(
         onRefresh: () => _load(force: true),
         child: ListView(
           // Keep pull-to-refresh available even when content is short.

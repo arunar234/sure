@@ -35,7 +35,7 @@ class _V2AccountScreenState extends State<V2AccountScreen> {
   late Account _account = widget.account;
   int _rangeDays = 90;
   List<SeriesPoint> _balances = const [];
-  SeriesPoint? _scrubbed;
+  final _scrubbed = ValueNotifier<SeriesPoint?>(null);
   _Tab _tab = _Tab.activity;
 
   final List<FeedTransaction> _txns = [];
@@ -61,6 +61,7 @@ class _V2AccountScreenState extends State<V2AccountScreen> {
   @override
   void dispose() {
     _debounce?.cancel();
+    _scrubbed.dispose();
     super.dispose();
   }
 
@@ -138,6 +139,7 @@ class _V2AccountScreenState extends State<V2AccountScreen> {
   Future<void> _addTransaction() async {
     final created = await showModalBottomSheet<bool>(
       context: context,
+      sheetAnimationStyle: v2SheetStyle(context),
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
       builder: (_) => TransactionFormScreen(account: _account),
@@ -175,7 +177,7 @@ class _V2AccountScreenState extends State<V2AccountScreen> {
           if (_tab == _Tab.activity && n.metrics.pixels > n.metrics.maxScrollExtent - 400) _loadTxns();
           return false;
         },
-        child: RefreshIndicator(
+        child: RefreshIndicator.adaptive(
           onRefresh: _loadAll,
           child: ListView(
             physics: const AlwaysScrollableScrollPhysics(),
@@ -192,14 +194,18 @@ class _V2AccountScreenState extends State<V2AccountScreen> {
                 ),
               ]),
               const SizedBox(height: 12),
-              Text(V2.money(_scrubbed?.value ?? balance, currency: a.currency, hidden: hidden),
-                  style: const TextStyle(fontSize: 36, fontWeight: FontWeight.w700, letterSpacing: -0.5, fontFeatures: V2.tabular)),
-              V2AnimatedText(_scrubbed != null ? DateFormat.yMMMd().format(_scrubbed!.date) : _balanceDetail(a, hidden),
-                  style: TextStyle(fontSize: 13, color: V2.subtle(context))),
+              ValueListenableBuilder(
+                valueListenable: _scrubbed,
+                builder: (context, at, _) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  V2RollingText(V2.money(at?.value ?? balance, currency: a.currency, hidden: hidden),
+                      still: at != null, style: const TextStyle(fontSize: 36, fontWeight: FontWeight.w700, letterSpacing: -0.5, fontFeatures: V2.tabular)),
+                  Text(at != null ? DateFormat.yMMMd().format(at.date) : _balanceDetail(a, hidden), style: TextStyle(fontSize: 13, color: V2.subtle(context))),
+                ]),
+              ),
               if (a.excludeFromNetWorth)
                 Padding(padding: const EdgeInsets.only(top: 2), child: Text('Not counted in net worth', style: TextStyle(fontSize: 13, color: V2.amber(context)))),
               const SizedBox(height: 10),
-              V2LineChart(points: _balances, height: 200, onScrub: (p) => setState(() => _scrubbed = p)),
+              V2LineChart(points: _balances, height: 200, label: 'Balance', onScrub: (p) => _scrubbed.value = p),
               const SizedBox(height: 10),
               V2Chips<int>(options: _ranges, selected: _rangeDays, onSelected: (d) {
                 setState(() => _rangeDays = d);

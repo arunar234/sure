@@ -358,7 +358,7 @@ class _CashFlowCategoryTransactionsScreenState
 
     return Scaffold(
       appBar: AppBar(title: Text(widget.category.name)),
-      body: RefreshIndicator(onRefresh: _refresh, child: body),
+      body: RefreshIndicator.adaptive(onRefresh: _refresh, child: body),
     );
   }
 

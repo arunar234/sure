@@ -113,7 +113,7 @@ class _RecentTransactionsScreenState extends State<RecentTransactionsScreen> {
           ),
         ],
       ),
-      body: RefreshIndicator(
+      body: RefreshIndicator.adaptive(
         onRefresh: _refreshTransactions,
         child: transactionsProvider.isLoading
             ? const Center(child: CircularProgressIndicator())

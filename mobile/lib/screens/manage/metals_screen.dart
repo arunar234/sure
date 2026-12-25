@@ -16,6 +16,7 @@ import '../../utils/money_masker.dart';
 import '../../widgets/sure_list_group.dart';
 import '../../v2/motion.dart';
 import 'catalog_widgets.dart';
+import '../../v2/transitions.dart';
 
 class MetalItem {
   const MetalItem({
@@ -162,6 +163,7 @@ class _MetalsScreenState extends State<MetalsScreen> {
   Future<void> _edit([MetalItem? item]) async {
     final result = await showModalBottomSheet<Object>(
       context: context,
+      sheetAnimationStyle: v2SheetStyle(context),
       isScrollControlled: true,
       useSafeArea: true,
       showDragHandle: true,

@@ -477,7 +477,7 @@ class DashboardScreenState extends State<DashboardScreen> with WidgetsBindingObs
           }
 
           // Show accounts list
-          return RefreshIndicator(
+          return RefreshIndicator.adaptive(
             onRefresh: _handleRefresh,
             child: CustomScrollView(
               slivers: [

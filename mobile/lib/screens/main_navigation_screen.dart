@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../providers/auth_provider.dart';
@@ -10,6 +11,7 @@ import '../v2/api.dart';
 import 'chat_list_screen.dart';
 import '../v2/home_screen.dart';
 import '../v2/transactions_screen.dart';
+import '../v2/transitions.dart';
 import 'amazon_screen.dart';
 import 'budgets_screen.dart';
 import 'intro_screen.dart';
@@ -69,10 +71,6 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
       V2HomeScreen(
         key: _homeKey,
         onSeeAllTransactions: () => setState(() => _currentIndex = _transactionsTab),
-        onReviewUncategorized: () {
-          setState(() => _currentIndex = _transactionsTab);
-          _transactionsKey.currentState?.showUncategorized();
-        },
         onOpenAmazon: () => setState(() => _currentIndex = _amazonTab),
       ),
       V2TransactionsScreen(key: _transactionsKey),
@@ -105,13 +103,9 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
       }
     }
 
-    if (mounted) {
-      setState(() {
-        _currentIndex = index;
-      });
-
-
-    }
+    if (!mounted) return;
+    HapticFeedback.selectionClick();
+    setState(() => _currentIndex = index);
   }
 
   Future<void> _handleSelectSettings(AuthProvider authProvider, bool introLayout) async {
@@ -122,18 +116,18 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
   List<NavigationDestination> _buildDestinations(bool introLayout, AppLocalizations l) {
     if (introLayout) {
       return [
-        NavigationDestination(icon: const Icon(Icons.auto_awesome_outlined), selectedIcon: const Icon(Icons.auto_awesome), label: l.navIntro),
-        NavigationDestination(icon: const Icon(Icons.chat_bubble_outline), selectedIcon: const Icon(Icons.chat_bubble), label: l.navAssistant),
+        NavigationDestination(icon: const Icon(Icons.auto_awesome_outlined), selectedIcon: const V2TabIcon(Icons.auto_awesome), label: l.navIntro),
+        NavigationDestination(icon: const Icon(Icons.chat_bubble_outline), selectedIcon: const V2TabIcon(Icons.chat_bubble), label: l.navAssistant),
       ];
     }
     return [
-      NavigationDestination(icon: const Icon(Icons.home_outlined), selectedIcon: const Icon(Icons.home), label: l.navHome),
-      const NavigationDestination(icon: Icon(Icons.format_list_bulleted), selectedIcon: Icon(Icons.format_list_bulleted), label: 'Transactions'),
-      const NavigationDestination(icon: Icon(Icons.pie_chart_outline), selectedIcon: Icon(Icons.pie_chart), label: 'Budgets'),
-      const NavigationDestination(icon: Icon(Icons.inventory_2_outlined), selectedIcon: Icon(Icons.inventory_2), label: 'Amazon'),
-      NavigationDestination(icon: const Icon(Icons.more_horiz), selectedIcon: const Icon(Icons.more_horiz), label: l.navMore),
+      NavigationDestination(icon: const Icon(Icons.home_outlined), selectedIcon: const V2TabIcon(Icons.home), label: l.navHome),
+      const NavigationDestination(icon: Icon(Icons.format_list_bulleted), selectedIcon: V2TabIcon(Icons.format_list_bulleted), label: 'Transactions'),
+      const NavigationDestination(icon: Icon(Icons.pie_chart_outline), selectedIcon: V2TabIcon(Icons.pie_chart), label: 'Budgets'),
+      const NavigationDestination(icon: Icon(Icons.inventory_2_outlined), selectedIcon: V2TabIcon(Icons.inventory_2), label: 'Amazon'),
+      NavigationDestination(icon: const Icon(Icons.more_horiz), selectedIcon: const V2TabIcon(Icons.more_horiz), label: l.navMore),
       if (_showAssistant)
-        NavigationDestination(icon: const Icon(Icons.chat_bubble_outline), selectedIcon: const Icon(Icons.chat_bubble), label: l.navAssistant),
+        NavigationDestination(icon: const Icon(Icons.chat_bubble_outline), selectedIcon: const V2TabIcon(Icons.chat_bubble), label: l.navAssistant),
     ];
   }
 
@@ -266,10 +260,7 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
 
         return Scaffold(
           appBar: _buildTopBar(authProvider, introLayout),
-          body: IndexedStack(
-            index: _currentIndex,
-            children: screens,
-          ),
+          body: V2TabStack(index: _currentIndex, children: screens),
           bottomNavigationBar: NavigationBar(
             selectedIndex: bottomNavIndex,
             onDestinationSelected: (index) {

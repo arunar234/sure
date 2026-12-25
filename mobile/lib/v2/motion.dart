@@ -908,3 +908,45 @@ class _V2ExpandingSearchState extends State<V2ExpandingSearch> {
     );
   }
 }
+
+/// A pill that can be picked, on its own or as one of several. A dot in
+/// [color] marks what it stands for, such as a category.
+class V2ChoicePill extends StatelessWidget {
+  const V2ChoicePill({super.key, required this.label, required this.onTap, this.selected = false, this.color, this.icon});
+  final String label;
+  final VoidCallback? onTap;
+  final bool selected;
+  final Color? color;
+  final IconData? icon;
+
+  @override
+  Widget build(BuildContext context) {
+    final accent = V2.accent(context);
+    final ink = selected ? V2.onAccent(context) : null;
+    return Semantics(
+      button: true,
+      selected: selected,
+      child: V2Pressable(
+        scale: 0.94,
+        onTap: onTap == null
+            ? null
+            : () {
+                HapticFeedback.selectionClick();
+                onTap!();
+              },
+        child: AnimatedContainer(
+          duration: V2Motion.of(context, V2.fast),
+          curve: V2.ease,
+          constraints: const BoxConstraints(minHeight: 40),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+          decoration: BoxDecoration(color: selected ? accent : V2.card(context), borderRadius: BorderRadius.circular(20), border: Border.all(color: selected ? accent : V2.separator(context))),
+          child: Row(mainAxisSize: MainAxisSize.min, children: [
+            if (icon != null) ...[Icon(icon, size: 17, color: ink ?? V2.subtle(context)), const SizedBox(width: 7)],
+            if (icon == null && color != null) ...[Container(width: 9, height: 9, decoration: BoxDecoration(color: selected ? ink : color, shape: BoxShape.circle)), const SizedBox(width: 7)],
+            Flexible(child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w500, color: ink))),
+          ]),
+        ),
+      ),
+    );
+  }
+}

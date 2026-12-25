@@ -110,7 +110,7 @@ class _AccountTradesListState extends State<AccountTradesList> {
       }
     }
 
-    return RefreshIndicator(
+    return RefreshIndicator.adaptive(
       onRefresh: _load,
       child: ListView(
         physics: const AlwaysScrollableScrollPhysics(),

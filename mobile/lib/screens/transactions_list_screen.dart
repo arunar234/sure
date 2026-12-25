@@ -21,6 +21,7 @@ import '../utils/amount_parser.dart';
 import '../utils/money_masker.dart';
 import '../widgets/money_text.dart';
 import '../l10n/app_localizations.dart';
+import '../v2/transitions.dart';
 
 class TransactionsListScreen extends StatefulWidget {
   final Account account;
@@ -398,6 +399,7 @@ class _TransactionsListScreenState extends State<TransactionsListScreen> {
   void _showAddTransactionForm() {
     showModalBottomSheet(
       context: context,
+      sheetAnimationStyle: v2SheetStyle(context),
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
       builder: (context) => TransactionFormScreen(account: widget.account),
@@ -466,7 +468,7 @@ class _TransactionsListScreenState extends State<TransactionsListScreen> {
           }
 
           if (transactionsProvider.error != null) {
-            return RefreshIndicator(
+            return RefreshIndicator.adaptive(
               onRefresh: _loadTransactions,
               child: CustomScrollView(
                 slivers: [
@@ -498,7 +500,7 @@ class _TransactionsListScreenState extends State<TransactionsListScreen> {
           final allTransactions = transactionsProvider.offlineTransactions;
 
           if (allTransactions.isEmpty) {
-            return RefreshIndicator(
+            return RefreshIndicator.adaptive(
               onRefresh: _loadTransactions,
               child: CustomScrollView(
                 slivers: [
@@ -539,7 +541,7 @@ class _TransactionsListScreenState extends State<TransactionsListScreen> {
 
           final transactions = _getFilteredTransactions(allTransactions);
 
-          return RefreshIndicator(
+          return RefreshIndicator.adaptive(
             onRefresh: _loadTransactions,
             child: Column(
               children: [

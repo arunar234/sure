@@ -86,6 +86,7 @@ Future<T?> runCatalogAction<T>(BuildContext context, Future<T> Function(String t
 Future<bool> confirmDestructive(BuildContext context, {required String title, required String message, String action = 'Delete'}) async {
   final ok = await showModalBottomSheet<bool>(
     context: context,
+    sheetAnimationStyle: v2SheetStyle(context),
     isScrollControlled: true,
     showDragHandle: true,
     builder: (ctx) => SafeArea(
@@ -120,6 +121,7 @@ Future<List<T>?> pickFromList<T>(BuildContext context,
     {required String title, required List<PickOption<T>> options, bool multiple = false, List<T> selected = const [], String? confirmLabel}) {
   return showModalBottomSheet<List<T>>(
     context: context,
+    sheetAnimationStyle: v2SheetStyle(context),
     isScrollControlled: true,
     useSafeArea: true,
     showDragHandle: true,
@@ -226,7 +228,7 @@ class CatalogListScaffold extends StatelessWidget {
     return Scaffold(
       appBar: AppBar(title: Text(title), actions: actions),
       floatingActionButton: onAdd == null ? null : FloatingActionButton(onPressed: onAdd, tooltip: 'Add', child: const Icon(Icons.add)),
-      body: RefreshIndicator(
+      body: RefreshIndicator.adaptive(
         onRefresh: onRefresh,
         child: ListView(
           physics: const AlwaysScrollableScrollPhysics(),

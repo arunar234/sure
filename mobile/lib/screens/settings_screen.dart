@@ -30,6 +30,7 @@ import '../services/custom_proxy_headers_service.dart';
 import '../widgets/custom_proxy_headers_editor.dart';
 import '../l10n/app_localizations.dart';
 import '../v2/alerts_screen.dart';
+import '../v2/transitions.dart';
 
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key});
@@ -67,6 +68,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   Future<void> _pickLockGrace() async {
     final picked = await showModalBottomSheet<int>(
       context: context,
+      sheetAnimationStyle: v2SheetStyle(context),
       showDragHandle: true,
       builder: (context) => SafeArea(
         child: Column(mainAxisSize: MainAxisSize.min, children: [

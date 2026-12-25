@@ -275,7 +275,7 @@ class _ChatListScreenState extends State<ChatListScreen> {
             );
           }
 
-          final chatListView = RefreshIndicator(
+          final chatListView = RefreshIndicator.adaptive(
             onRefresh: _handleRefresh,
             child: ListView.builder(
               padding: const EdgeInsets.symmetric(vertical: 8),

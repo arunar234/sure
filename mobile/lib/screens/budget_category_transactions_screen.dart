@@ -202,7 +202,7 @@ class _BudgetCategoryTransactionsScreenState
           ],
         ),
       ),
-      body: RefreshIndicator(
+      body: RefreshIndicator.adaptive(
         onRefresh: () => _loadPage(reset: true),
         child: body,
       ),

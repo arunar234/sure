@@ -66,6 +66,7 @@ class _BankSyncScreenState extends State<BankSyncScreen> {
   Future<void> _addBank() async {
     final type = await showModalBottomSheet<String>(
       context: context,
+      sheetAnimationStyle: v2SheetStyle(context),
       showDragHandle: true,
       builder: (ctx) => SafeArea(
         child: Column(mainAxisSize: MainAxisSize.min, children: [
@@ -118,7 +119,7 @@ class _BankSyncScreenState extends State<BankSyncScreen> {
         if (PlaidLinkService.isSupported || widget.plaidLink != null)
           IconButton(tooltip: 'Add a bank', icon: const Icon(Icons.add), onPressed: _addBank),
       ]),
-      body: RefreshIndicator(
+      body: RefreshIndicator.adaptive(
         onRefresh: _load,
         child: ListView(
           physics: const AlwaysScrollableScrollPhysics(),

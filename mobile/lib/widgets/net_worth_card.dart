@@ -7,6 +7,7 @@ import '../theme/sure_tokens.dart';
 import '../utils/money_masker.dart';
 import 'money_text.dart';
 import 'sure_icon.dart';
+import '../v2/transitions.dart';
 
 enum AccountFilter { all, assets, liabilities }
 
@@ -190,6 +191,7 @@ class NetWorthCard extends StatelessWidget {
 
     showModalBottomSheet(
       context: context,
+      sheetAnimationStyle: v2SheetStyle(context),
       isScrollControlled: true,
       useSafeArea: true,
       shape: const RoundedRectangleBorder(

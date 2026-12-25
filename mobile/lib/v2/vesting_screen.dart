@@ -54,6 +54,7 @@ class _VestingScreenState extends State<VestingScreen> with ApiAccess {
   Future<void> _edit(String symbol, [StockVest? vest]) async {
     final saved = await showModalBottomSheet<bool>(
       context: context,
+      sheetAnimationStyle: v2SheetStyle(context),
       isScrollControlled: true,
       useSafeArea: true,
       showDragHandle: true,
@@ -71,7 +72,7 @@ class _VestingScreenState extends State<VestingScreen> with ApiAccess {
       appBar: AppBar(title: const Text('Stock vesting'), actions: [
         IconButton(icon: const Icon(Icons.add), tooltip: 'Add a vest', onPressed: plan == null ? null : () => _edit(plan.grants.firstOrNull?.symbol ?? '')),
       ]),
-      body: RefreshIndicator(
+      body: RefreshIndicator.adaptive(
         onRefresh: _load,
         child: ListView(
           physics: const AlwaysScrollableScrollPhysics(),

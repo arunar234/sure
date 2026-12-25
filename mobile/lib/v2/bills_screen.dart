@@ -165,6 +165,7 @@ class _BillsScreenState extends State<BillsScreen> {
   Future<void> _add() async {
     final added = await showModalBottomSheet<bool>(
       context: context,
+      sheetAnimationStyle: v2SheetStyle(context),
       isScrollControlled: true,
       useSafeArea: true,
       showDragHandle: true,
@@ -177,6 +178,7 @@ class _BillsScreenState extends State<BillsScreen> {
   Future<void> _details(RecurringBill b) async {
     final removed = await showModalBottomSheet<bool>(
       context: context,
+      sheetAnimationStyle: v2SheetStyle(context),
       showDragHandle: true,
       isScrollControlled: true,
       backgroundColor: V2.card(context),
@@ -218,7 +220,7 @@ class _BillsScreenState extends State<BillsScreen> {
 
     return Scaffold(
       appBar: AppBar(title: const Text('Bills'), actions: [IconButton(icon: const Icon(Icons.add), tooltip: 'Add a bill', onPressed: _add)]),
-      body: RefreshIndicator(
+      body: RefreshIndicator.adaptive(
         onRefresh: _load,
         child: ListView(
           physics: const AlwaysScrollableScrollPhysics(),

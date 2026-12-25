@@ -5,6 +5,8 @@ import 'package:http/http.dart' as http;
 
 import '../services/api_config.dart';
 
+part 'api_overview.dart';
+
 /// Data for the redesigned screens, read straight from the server API.
 /// (The older screens keep their offline-first providers; these screens show
 /// live data and fall back to an error/retry state when the server is away.)
@@ -72,6 +74,7 @@ class FeedTransaction {
   bool get isTransferLike => isConfirmedTransfer || kind == 'funds_movement' || (kind?.contains('transfer') ?? false) || kind == 'cc_payment' || kind == 'loan_payment' || kind == 'investment_contribution';
 
   double get amount => signedCents / 100;
+  String? get merchantId => (raw['merchant'] as Map?)?['id']?.toString();
   String get displayName => (merchantName?.isNotEmpty ?? false) ? merchantName! : name;
 
   factory FeedTransaction.fromJson(Map<String, dynamic> j) {
@@ -171,7 +174,10 @@ class RecurringBill {
 
 /// One category's spending this period against what's usual for it.
 class SpendingRow {
-  const SpendingRow({required this.name, required this.total, this.normal, this.color, this.children = const []});
+  const SpendingRow({required this.name, required this.total, this.id, this.normal, this.color, this.children = const []});
+
+  /// Null for spending without a category.
+  final String? id;
   final String name;
   final double total;
   final double? normal;
@@ -181,6 +187,7 @@ class SpendingRow {
   double? get change => normal == null ? null : total - normal!;
 
   factory SpendingRow.fromJson(Map<String, dynamic> j) => SpendingRow(
+        id: j['id']?.toString(),
         name: j['name']?.toString() ?? '',
         total: double.tryParse(j['total']?.toString() ?? '') ?? 0,
         normal: double.tryParse(j['normal']?.toString() ?? ''),
@@ -529,11 +536,17 @@ class AuditorApi {
     bool uncategorized = false,
     DateTime? startDate,
     DateTime? endDate,
+    String? merchantId,
+    TransactionFilter filter = const TransactionFilter(),
     int page = 1,
     int perPage = 50,
   }) async {
+    startDate ??= filter.start;
+    endDate ??= filter.end;
     final body = await _get('/api/v1/transactions', {
       if (accountId != null) 'account_id': accountId,
+      if (merchantId != null) 'merchant_id': merchantId,
+      ...filter.query,
       if (search != null && search.trim().isNotEmpty) 'search': search.trim(),
       if (uncategorized) 'uncategorized': 'true',
       if (startDate != null) 'start_date': _d(startDate),

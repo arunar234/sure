@@ -93,7 +93,7 @@ class _GoalsScreenState extends State<GoalsScreen> with ApiAccess {
       appBar: AppBar(title: const Text('Goals'), actions: [
         IconButton(icon: const Icon(Icons.add), tooltip: 'Add a goal', onPressed: _goals == null ? null : _edit),
       ]),
-      body: RefreshIndicator(
+      body: RefreshIndicator.adaptive(
         onRefresh: _load,
         child: ListView(
           physics: const AlwaysScrollableScrollPhysics(),

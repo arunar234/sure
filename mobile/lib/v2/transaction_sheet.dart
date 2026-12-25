@@ -8,6 +8,7 @@ import '../providers/auth_provider.dart';
 import '../providers/privacy_provider.dart';
 import 'account_screen.dart';
 import 'api.dart';
+import 'history_screen.dart';
 import 'split_screen.dart';
 import 'transaction_extras.dart';
 import 'ui.dart';
@@ -15,6 +16,7 @@ import 'ui.dart';
 /// Asks for a category; null if dismissed.
 Future<CategoryOption?> pickCategory(BuildContext context, AuditorApi api, {String? current}) => showModalBottomSheet<CategoryOption>(
       context: context,
+      sheetAnimationStyle: v2SheetStyle(context),
       isScrollControlled: true,
       useSafeArea: true,
       backgroundColor: V2.card(context),
@@ -26,6 +28,7 @@ Future<CategoryOption?> pickCategory(BuildContext context, AuditorApi api, {Stri
 Future<void> showTransactionSheet(BuildContext context, FeedTransaction t, {VoidCallback? onChanged, AuditorApi? api}) {
   return showModalBottomSheet(
     context: context,
+    sheetAnimationStyle: v2SheetStyle(context),
     isScrollControlled: true,
     useSafeArea: true,
     backgroundColor: V2.card(context),
@@ -99,6 +102,7 @@ class _TransactionSheetState extends State<_TransactionSheet> {
     if (api == null || !mounted) return;
     final picked = await showModalBottomSheet<List<TagOption>>(
       context: context,
+      sheetAnimationStyle: v2SheetStyle(context),
       isScrollControlled: true,
       useSafeArea: true,
       showDragHandle: true,
@@ -250,6 +254,13 @@ class _TransactionSheetState extends State<_TransactionSheet> {
                           Navigator.push(context, MaterialPageRoute(builder: (_) => V2AccountScreen(account: account!)));
                         },
                 ),
+              ],
+              if (!t.isTransferLike) ...[
+                Divider(height: 0.5, thickness: 0.5, color: V2.separator(context)),
+                row('Past year', Text('See all like this', style: TextStyle(color: V2.subtle(context))), onTap: () {
+                  Navigator.pop(context);
+                  Navigator.push(context, MaterialPageRoute(builder: (_) => HistoryScreen.like(t, api: widget.api)));
+                }),
               ],
               Divider(height: 0.5, thickness: 0.5, color: V2.separator(context)),
               row('Note', Flexible(flex: 2, child: Align(alignment: Alignment.centerRight, child: Text(_notes?.isNotEmpty == true ? _notes! : 'Add', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: V2.subtle(context))))), onTap: _saving || part ? null : _editNote),

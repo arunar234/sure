@@ -9,7 +9,10 @@ import '../utils/money_masker.dart';
 import 'api.dart';
 import 'motion.dart';
 
+export 'charts.dart';
 export 'motion.dart';
+export 'rolling_text.dart';
+export 'transitions.dart';
 
 /// Shared look of the redesigned screens: grouped cards, large titles, a teal
 /// accent, money in tabular figures, colors that meet WCAG AA contrast, and
@@ -54,6 +57,10 @@ class V2 {
         focusedBorder: InputBorder.none,
         disabledBorder: InputBorder.none,
       );
+
+  /// The main button on a screen, and a plain-text one, in the app's accent.
+  static ButtonStyle solidButton(BuildContext c) => FilledButton.styleFrom(backgroundColor: accent(c), foregroundColor: onAccent(c), minimumSize: const Size(0, 50), textStyle: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600));
+  static ButtonStyle textButton(BuildContext c) => TextButton.styleFrom(foregroundColor: readable(accent(c), background(c)), textStyle: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600));
 
   // --- Contrast (WCAG 2.x) -------------------------------------------------
 
@@ -141,29 +148,49 @@ class _V2PressableState extends State<V2Pressable> {
   }
 }
 
-/// Fades and slides content up into place, optionally after [delay].
-class V2FadeIn extends StatelessWidget {
+/// Fades and slides content up into place, optionally after [delay]. Content
+/// that comes into view because you scrolled to it is simply there.
+class V2FadeIn extends StatefulWidget {
   const V2FadeIn({super.key, required this.child, this.delay = Duration.zero, this.offset = 12});
   final Widget child;
   final Duration delay;
   final double offset;
 
+  /// How long after the first the [i]th of several waits. Later ones on a long
+  /// list don't keep anyone waiting.
+  static Duration stagger(int i) => Duration(milliseconds: 35 * math.min(i, 8));
+
   @override
-  Widget build(BuildContext context) {
-    if (V2Motion.reduced(context)) return child;
-    final total = V2.medium + delay;
-    final start = delay.inMicroseconds / total.inMicroseconds;
-    return TweenAnimationBuilder<double>(
-      tween: Tween(begin: 0, end: 1),
-      duration: total,
-      curve: Interval(start, 1, curve: V2.ease),
-      child: child,
-      builder: (context, t, child) => Opacity(
-        opacity: t,
-        child: Transform.translate(offset: Offset(0, (1 - t) * offset), child: child),
-      ),
-    );
+  State<V2FadeIn> createState() => _V2FadeInState();
+}
+
+class _V2FadeInState extends State<V2FadeIn> with SingleTickerProviderStateMixin {
+  late final AnimationController _c = AnimationController(vsync: this, duration: V2.medium + widget.delay);
+  late final CurvedAnimation _t = CurvedAnimation(
+    parent: _c,
+    curve: Interval(widget.delay.inMicroseconds / (V2.medium + widget.delay).inMicroseconds, 1, curve: V2.ease),
+  );
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!_c.isDismissed || _c.isAnimating) return;
+    final scrolling = Scrollable.maybeOf(context)?.position.isScrollingNotifier.value ?? false;
+    scrolling || V2Motion.reduced(context) ? _c.value = 1 : _c.forward();
   }
+
+  @override
+  void dispose() {
+    _t.dispose();
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => FadeTransition(
+        opacity: _t,
+        child: AnimatedBuilder(animation: _t, builder: (context, child) => Transform.translate(offset: Offset(0, (1 - _t.value) * widget.offset), child: child), child: widget.child),
+      );
 }
 
 /// Crossfades text when its value changes (balances, net worth).
@@ -421,149 +448,6 @@ class V2TransactionRow extends StatelessWidget {
       ]),
     );
   }
-}
-
-/// A filled line chart that draws itself in and can be scrubbed: touch and
-/// drag to see the value at any point ([onScrub] reports it; null on release).
-class V2LineChart extends StatefulWidget {
-  const V2LineChart({super.key, required this.points, this.height = 170, this.onScrub});
-  final List<SeriesPoint> points;
-  final double height;
-  final ValueChanged<SeriesPoint?>? onScrub;
-
-  @override
-  State<V2LineChart> createState() => _V2LineChartState();
-}
-
-class _V2LineChartState extends State<V2LineChart> with SingleTickerProviderStateMixin {
-  late final AnimationController _draw = AnimationController(vsync: this, duration: V2.slow);
-  int? _index;
-
-  void _drawIn() => V2Motion.reduced(context) ? _draw.value = 1 : _draw.forward(from: 0);
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    if (_draw.isDismissed) _drawIn();
-  }
-
-  @override
-  void didUpdateWidget(V2LineChart old) {
-    super.didUpdateWidget(old);
-    if (!identical(old.points, widget.points)) _drawIn();
-  }
-
-  @override
-  void dispose() {
-    _draw.dispose();
-    super.dispose();
-  }
-
-  void _scrub(Offset local, double width) {
-    final n = widget.points.length;
-    if (n < 2) return;
-    final i = (local.dx / width * (n - 1)).round().clamp(0, n - 1);
-    if (i != _index) {
-      HapticFeedback.selectionClick();
-      setState(() => _index = i);
-      widget.onScrub?.call(widget.points[i]);
-    }
-  }
-
-  void _end() {
-    if (_index == null) return;
-    setState(() => _index = null);
-    widget.onScrub?.call(null);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final points = widget.points;
-    return SizedBox(
-      height: widget.height,
-      width: double.infinity,
-      child: points.length < 2
-          ? const SizedBox()
-          : LayoutBuilder(
-              builder: (context, box) => GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onHorizontalDragStart: (d) => _scrub(d.localPosition, box.maxWidth),
-                onHorizontalDragUpdate: (d) => _scrub(d.localPosition, box.maxWidth),
-                onHorizontalDragEnd: (_) => _end(),
-                onHorizontalDragCancel: _end,
-                onLongPressStart: (d) => _scrub(d.localPosition, box.maxWidth),
-                onLongPressMoveUpdate: (d) => _scrub(d.localPosition, box.maxWidth),
-                onLongPressEnd: (_) => _end(),
-                child: AnimatedBuilder(
-                  animation: _draw,
-                  builder: (context, _) => CustomPaint(
-                    size: Size(box.maxWidth, widget.height),
-                    painter: _LinePainter(
-                      points.map((p) => p.value).toList(),
-                      V2.accent(context),
-                      V2.subtle(context),
-                      V2.ease.transform(_draw.value),
-                      _index,
-                    ),
-                  ),
-                ),
-              ),
-            ),
-    );
-  }
-}
-
-class _LinePainter extends CustomPainter {
-  _LinePainter(this.values, this.color, this.guide, this.progress, this.index);
-  final List<double> values;
-  final Color color;
-  final Color guide;
-  final double progress;
-  final int? index;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final minV = values.reduce(math.min);
-    final maxV = values.reduce(math.max);
-    final span = (maxV - minV).abs() < 1e-9 ? 1.0 : maxV - minV;
-    Offset at(int i) => Offset(size.width * i / (values.length - 1), size.height - 6 - (values[i] - minV) / span * (size.height - 12));
-
-    final path = Path()..moveTo(at(0).dx, at(0).dy);
-    for (var i = 1; i < values.length; i++) {
-      final p0 = at(i - 1), p1 = at(i);
-      final c = (p1.dx - p0.dx) / 2;
-      path.cubicTo(p0.dx + c, p0.dy, p1.dx - c, p1.dy, p1.dx, p1.dy);
-    }
-
-    canvas.save();
-    canvas.clipRect(Rect.fromLTWH(0, 0, size.width * progress, size.height));
-    final area = Path.from(path)..lineTo(size.width, size.height)..lineTo(0, size.height)..close();
-    canvas.drawPath(
-      area,
-      Paint()..shader = LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [color.withValues(alpha: 0.28), color.withValues(alpha: 0)]).createShader(Offset.zero & size),
-    );
-    final scrubbing = index != null;
-    canvas.drawPath(path, Paint()
-      ..color = scrubbing ? color.withValues(alpha: 0.85) : color
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 2.4
-      ..strokeJoin = StrokeJoin.round
-      ..strokeCap = StrokeCap.round);
-    canvas.restore();
-
-    if (scrubbing) {
-      final p = at(index!);
-      canvas.drawLine(Offset(p.dx, 0), Offset(p.dx, size.height), Paint()
-        ..color = guide.withValues(alpha: 0.6)
-        ..strokeWidth = 1);
-      canvas.drawCircle(p, 7, Paint()..color = color.withValues(alpha: 0.25));
-      canvas.drawCircle(p, 4.5, Paint()..color = color);
-    }
-  }
-
-  @override
-  bool shouldRepaint(covariant _LinePainter old) =>
-      old.progress != progress || old.index != index || !identical(old.values, values) || old.color != color;
 }
 
 /// A shimmering placeholder while content loads.

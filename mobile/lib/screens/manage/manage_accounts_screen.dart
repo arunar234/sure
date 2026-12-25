@@ -93,7 +93,7 @@ class _ManageAccountsScreenState extends State<ManageAccountsScreen> {
 
     return Scaffold(
       appBar: AppBar(title: Text(l.manageAccountsTitle)),
-      body: RefreshIndicator(
+      body: RefreshIndicator.adaptive(
         onRefresh: _load,
         child: ListView(
           physics: const AlwaysScrollableScrollPhysics(),

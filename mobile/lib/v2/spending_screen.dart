@@ -7,6 +7,8 @@ import 'package:provider/provider.dart';
 import '../providers/auth_provider.dart';
 import '../providers/privacy_provider.dart';
 import 'api.dart';
+import 'history_screen.dart';
+import 'sort_screen.dart';
 import 'transfer_review_screen.dart';
 import 'ui.dart';
 
@@ -26,6 +28,9 @@ class _SpendingScreenState extends State<SpendingScreen> {
   ];
   int _month = 0;
   SpendingComparison? _data;
+
+  /// Another month is on its way; the one before stays, dimmed, until then.
+  bool _turning = false;
   String? _error;
   final Set<String> _open = {};
 
@@ -53,16 +58,27 @@ class _SpendingScreenState extends State<SpendingScreen> {
         if (mounted) setState(() => _unconfirmed = p.totalCount);
       }).catchError((_) {});
       final data = await api.spending(DateTime(_now.year, _now.month - month, 1), DateTime(_now.year, _now.month - month + 1, 0));
-      if (mounted && month == _month) setState(() { _data = data; _error = null; });
+      if (!mounted || month != _month) return;
+      setState(() {
+        _data = data;
+        _error = null;
+        _turning = false;
+      });
     } catch (_) {
-      if (mounted && month == _month) setState(() => _error = "Couldn't load spending. Check Tailscale and pull to retry.");
+      if (!mounted || month != _month) return;
+      setState(() {
+        // What is on screen belongs to another month.
+        if (_turning) _data = null;
+        _turning = false;
+        _error = "Couldn't load spending. Check Tailscale and pull to retry.";
+      });
     }
   }
 
   void _select(int month) {
     setState(() {
       _month = month;
-      _data = null;
+      _turning = true;
       _error = null;
       _open.clear();
     });
@@ -75,7 +91,7 @@ class _SpendingScreenState extends State<SpendingScreen> {
     final d = _data;
     return Scaffold(
       appBar: AppBar(title: const Text('Spending')),
-      body: RefreshIndicator(
+      body: RefreshIndicator.adaptive(
         onRefresh: _load,
         child: ListView(
           physics: const AlwaysScrollableScrollPhysics(),
@@ -108,7 +124,7 @@ class _SpendingScreenState extends State<SpendingScreen> {
                   ),
                 ),
               ),
-            if (_error == null) V2Handoff(ready: d != null, placeholder: const V2Skeleton(rows: 7), child: d == null ? const SizedBox() : _body(d, hidden)),
+            if (_error == null) V2Handoff(ready: d != null, placeholder: const V2Skeleton(rows: 7), child: d == null ? const SizedBox() : AnimatedOpacity(opacity: _turning ? 0.45 : 1, duration: V2Motion.of(context, V2.fast), child: _body(d, hidden))),
           ],
         ),
       ),
@@ -124,7 +140,7 @@ class _SpendingScreenState extends State<SpendingScreen> {
         padding: const EdgeInsets.all(14),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text('Spent ${DateFormat.MMMd().format(d.start)} to ${DateFormat.MMMd().format(d.end)}', style: TextStyle(fontSize: 13, color: V2.subtle(context))),
-          Text(V2.money(d.total, hidden: hidden), style: const TextStyle(fontSize: 30, fontWeight: FontWeight.w700, letterSpacing: -0.5, fontFeatures: V2.tabular)),
+          V2RollingText(V2.money(d.total, hidden: hidden), style: const TextStyle(fontSize: 30, fontWeight: FontWeight.w700, letterSpacing: -0.5, fontFeatures: V2.tabular)),
           if (change != null)
             Text('${V2.money(change.abs(), hidden: hidden, decimals: 0)} ${change >= 0 ? 'more' : 'less'} than usual',
                 style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: change > 0 ? V2.red(context) : V2.green(context)))
@@ -156,30 +172,55 @@ class _SpendingScreenState extends State<SpendingScreen> {
   Widget _row(SpendingRow r, double biggest, bool comparable, bool hidden) {
     final open = _open.contains(r.name);
     final parts = r.children.length > 1 ? r.children : const <SpendingRow>[];
-    return Column(children: [
+    return Column(key: ValueKey(r.id ?? r.name), children: [
       V2Row(
-        onTap: parts.isEmpty ? null : () => setState(() => open ? _open.remove(r.name) : _open.add(r.name)),
-        child: _line(r, biggest, comparable, hidden, trailing: parts.isEmpty ? const SizedBox(width: 20) : AnimatedRotation(
+        onTap: parts.isEmpty ? _history(r) : () => setState(() => open ? _open.remove(r.name) : _open.add(r.name)),
+        child: _line(r, biggest, comparable, hidden, trailing: parts.isEmpty ? _chevron() : AnimatedRotation(
           turns: open ? 0.5 : 0,
           duration: V2Motion.of(context, V2.medium),
           curve: V2.ease,
           child: Icon(Icons.expand_more, size: 20, color: V2.subtle(context)),
         )),
       ),
-      AnimatedSize(
-        duration: V2Motion.of(context, V2.medium),
-        curve: V2.ease,
-        alignment: Alignment.topCenter,
-        child: !open
-            ? const SizedBox(width: double.infinity)
-            : Padding(
-                padding: const EdgeInsets.fromLTRB(30, 0, 14, 8),
-                child: Column(children: [
-                  for (final c in parts) Padding(padding: const EdgeInsets.symmetric(vertical: 6), child: _line(c, biggest, comparable, hidden, name: c.name == r.name ? '${r.name} (general)' : null, trailing: const SizedBox(width: 20))),
-                ]),
-              ),
+      V2Expand(
+        open: open,
+        builder: (context) => Column(children: [
+          for (final c in parts)
+            V2Row(
+              onTap: _history(c, only: c.id == r.id),
+              padding: const EdgeInsets.fromLTRB(30, 7, 14, 7),
+              child: _line(c, biggest, comparable, hidden, name: c.name == r.name ? '${r.name} (general)' : null, trailing: _chevron()),
+            ),
+          V2Row(
+            onTap: _history(r),
+            padding: const EdgeInsets.fromLTRB(30, 9, 14, 13),
+            child: Row(children: [
+              Expanded(child: Text('All of ${r.name} over the year', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: V2.readable(V2.accent(context), V2.card(context))))),
+              _chevron(),
+            ]),
+          ),
+        ]),
       ),
     ]);
+  }
+
+  Widget _chevron() => SizedBox(width: 20, child: Icon(Icons.chevron_right, size: 18, color: V2.subtle(context)));
+
+  /// Opens the year behind a row, or the deck for what has no category yet.
+  /// Null for groupings that aren't really a category.
+  VoidCallback? _history(SpendingRow r, {bool only = false}) {
+    final Widget screen;
+    if (r.id != null) {
+      screen = HistoryScreen(title: r.name, color: V2.hexColor(r.color, V2.accent(context)), categoryId: r.id, only: only, api: widget.api);
+    } else if (r.name == 'Uncategorized') {
+      screen = SortScreen(api: widget.api);
+    } else {
+      return null;
+    }
+    return () async {
+      await Navigator.push(context, MaterialPageRoute(builder: (_) => screen));
+      if (mounted) _load();
+    };
   }
 
   Widget _line(SpendingRow r, double biggest, bool comparable, bool hidden, {String? name, required Widget trailing}) {

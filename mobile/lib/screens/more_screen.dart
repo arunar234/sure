@@ -3,7 +3,11 @@ import '../l10n/app_localizations.dart';
 import '../theme/sure_colors.dart';
 import '../theme/sure_tokens.dart';
 import '../v2/bills_screen.dart';
+import '../v2/forecast_screen.dart';
 import '../v2/goals_screen.dart';
+import '../v2/investments_screen.dart';
+import '../v2/recap_screen.dart';
+import '../v2/sort_screen.dart';
 import '../v2/spending_screen.dart';
 import '../v2/tax_year_screen.dart';
 import '../v2/vesting_screen.dart';
@@ -20,6 +24,15 @@ class MoreScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
+    Widget row(IconData icon, String title, String subtitle, Route<void> Function() route) => SureListRow(
+          leading: _iconBadge(context, icon),
+          title: title,
+          subtitle: subtitle,
+          showChevron: true,
+          onTap: () => Navigator.push(context, route()),
+        );
+    Route<void> to(Widget screen) => MaterialPageRoute(builder: (_) => screen);
+    const gap = EdgeInsets.only(bottom: 20);
     return Scaffold(
       // Setting an explicit ListView padding opts out of the scroll view's
       // automatic safe-area inset, so restore it with SafeArea (keeps the group
@@ -28,115 +41,28 @@ class MoreScreen extends StatelessWidget {
         child: ListView(
           padding: const EdgeInsets.all(16),
           children: [
-            SureListGroup(
-              children: [
-                SureListRow(
-                  leading: _iconBadge(context, Icons.event_repeat),
-                  title: 'Bills',
-                  subtitle: 'Card payments and what repeats, by due date',
-                  showChevron: true,
-                  onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const BillsScreen())),
-                ),
-                SureListRow(
-                  leading: _iconBadge(context, Icons.bar_chart),
-                  title: 'Spending',
-                  subtitle: 'Each category against what’s usual',
-                  showChevron: true,
-                  onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const SpendingScreen())),
-                ),
-                SureListRow(
-                  leading: _iconBadge(context, Icons.flag_outlined),
-                  title: 'Goals',
-                  subtitle: 'What you are saving toward',
-                  showChevron: true,
-                  onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const GoalsScreen())),
-                ),
-                SureListRow(
-                  leading: _iconBadge(context, Icons.pie_chart_outline),
-                  title: l.moreBudgets,
-                  subtitle: l.moreBudgetsSubtitle,
-                  showChevron: true,
-                  onTap: () {
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (context) => const BudgetsScreen(),
-                      ),
-                    );
-                  },
-                ),
-                SureListRow(
-                  leading: _iconBadge(context, Icons.calendar_month),
-                  title: l.moreCalendar,
-                  subtitle: l.moreCalendarSubtitle,
-                  showChevron: true,
-                  onTap: () {
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (context) => const CalendarScreen(),
-                      ),
-                    );
-                  },
-                ),
-                SureListRow(
-                  leading: _iconBadge(context, Icons.insights),
-                  title: l.moreCashFlow,
-                  subtitle: l.moreCashFlowSubtitle,
-                  showChevron: true,
-                  onTap: () {
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (context) => const CashFlowScreen(),
-                      ),
-                    );
-                  },
-                ),
-                SureListRow(
-                  leading: _iconBadge(context, Icons.event_available),
-                  title: 'Stock vesting',
-                  subtitle: 'Coming vests and what they leave after tax',
-                  showChevron: true,
-                  onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const VestingScreen())),
-                ),
-                SureListRow(
-                  leading: _iconBadge(context, Icons.request_quote_outlined),
-                  title: 'Tax year',
-                  subtitle: 'Sales, income and an export for your return',
-                  showChevron: true,
-                  onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const TaxYearScreen())),
-                ),
-                SureListRow(
-                  leading: _iconBadge(context, Icons.receipt_long),
-                  title: l.moreRecentTransactions,
-                  subtitle: l.moreRecentTransactionsSubtitle,
-                  showChevron: true,
-                  onTap: () {
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (context) => const RecentTransactionsScreen(),
-                      ),
-                    );
-                  },
-                ),
-                SureListRow(
-                  leading: _iconBadge(context, Icons.local_shipping_outlined),
-                  title: l.moreAmazon,
-                  subtitle: l.moreAmazonSubtitle,
-                  showChevron: true,
-                  onTap: () {
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (context) => const AmazonScreen(),
-                      ),
-                    );
-                  },
-                ),
-              ],
-            ),
+            SureListGroup(header: 'Plan', margin: gap, children: [
+              row(Icons.show_chart, 'Cash ahead', 'Your balance with paychecks and bills to come', () => to(const ForecastScreen())),
+              row(Icons.event_repeat, 'Bills', 'Card payments and what repeats, by due date', () => to(const BillsScreen())),
+              row(Icons.pie_chart_outline, l.moreBudgets, l.moreBudgetsSubtitle, () => to(const BudgetsScreen())),
+              row(Icons.flag_outlined, 'Goals', 'What you are saving toward', () => to(const GoalsScreen())),
+              row(Icons.calendar_month, l.moreCalendar, l.moreCalendarSubtitle, () => to(const CalendarScreen())),
+            ]),
+            SureListGroup(header: 'Look back', margin: gap, children: [
+              row(Icons.auto_stories_outlined, 'Monthly recap', 'A month told in a minute', recapRoute),
+              row(Icons.bar_chart, 'Spending', 'Each category against what’s usual', () => to(const SpendingScreen())),
+              row(Icons.insights, l.moreCashFlow, l.moreCashFlowSubtitle, () => to(const CashFlowScreen())),
+              row(Icons.receipt_long, l.moreRecentTransactions, l.moreRecentTransactionsSubtitle, () => to(const RecentTransactionsScreen())),
+              row(Icons.request_quote_outlined, 'Tax year', 'Sales, income and an export for your return', () => to(const TaxYearScreen())),
+            ]),
+            SureListGroup(header: 'Invest', margin: gap, children: [
+              row(Icons.trending_up, 'Investments', 'Every holding added up across accounts', () => to(const InvestmentsScreen())),
+              row(Icons.event_available, 'Stock vesting', 'Coming vests and what they leave after tax', () => to(const VestingScreen())),
+            ]),
+            SureListGroup(header: 'Tidy up', children: [
+              row(Icons.style_outlined, 'Sort transactions', 'Give what has no category one, a card at a time', () => to(const SortScreen())),
+              row(Icons.local_shipping_outlined, l.moreAmazon, l.moreAmazonSubtitle, () => to(const AmazonScreen())),
+            ]),
           ],
         ),
       ),

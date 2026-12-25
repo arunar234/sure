@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/account.dart';
 import '../providers/accounts_provider.dart';
@@ -17,6 +18,10 @@ import 'account_screen.dart';
 import 'alerts_screen.dart';
 import 'api.dart';
 import 'bills_screen.dart';
+import 'forecast_screen.dart';
+import 'investments_screen.dart';
+import 'recap_screen.dart';
+import 'sort_screen.dart';
 import 'transaction_sheet.dart';
 import 'transfer_review_screen.dart';
 import 'ui.dart';
@@ -42,11 +47,10 @@ Map<String, dynamic> widgetSnapshot({required List<SeriesPoint> series, required
 /// accounts by type and the latest transactions. Shows saved balances at
 /// once, then refreshes from the server and asks it to check the banks.
 class V2HomeScreen extends StatefulWidget {
-  const V2HomeScreen({super.key, this.onSeeAllTransactions, this.onOpenAmazon, this.onReviewUncategorized});
+  const V2HomeScreen({super.key, this.onSeeAllTransactions, this.onOpenAmazon});
 
   final VoidCallback? onSeeAllTransactions;
   final VoidCallback? onOpenAmazon;
-  final VoidCallback? onReviewUncategorized;
 
   @override
   State<V2HomeScreen> createState() => V2HomeScreenState();
@@ -68,7 +72,7 @@ class V2HomeScreenState extends State<V2HomeScreen> with WidgetsBindingObserver 
   final _scroll = ScrollController();
   String _period = 'last_30_days';
   List<SeriesPoint> _series = const [];
-  SeriesPoint? _scrubbed;
+  final _scrubbed = ValueNotifier<SeriesPoint?>(null);
   List<FeedTransaction>? _recent;
   int? _uncategorized;
   int? _transfersToConfirm;
@@ -80,22 +84,21 @@ class V2HomeScreenState extends State<V2HomeScreen> with WidgetsBindingObserver 
   final Set<String> _expanded = {};
   DateTime? _lastBankSync;
   bool _bankSyncing = false;
-  Timer? _ticker;
+  SeriesPoint? _lowestCash;
+  String _cashCurrency = 'USD';
+  DateTime? _recapMonth;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     WidgetsBinding.instance.addPostFrameCallback((_) => refresh());
-    _ticker = Timer.periodic(const Duration(seconds: 30), (_) {
-      if (mounted) setState(() {});
-    });
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
-    _ticker?.cancel();
+    _scrubbed.dispose();
     _scroll.dispose();
     super.dispose();
   }
@@ -139,6 +142,8 @@ class V2HomeScreenState extends State<V2HomeScreen> with WidgetsBindingObserver 
       api.transactions(perPage: 8).then((p) => _recent = p.items.where((t) => !t.splitParent && !(t.isConfirmedTransfer && t.signedCents > 0)).take(6).toList()).catchError((_) => _recent ?? const <FeedTransaction>[]),
       api.transactions(uncategorized: true, perPage: 1, startDate: since).then((p) => _uncategorized = p.totalCount).catchError((_) => _uncategorized ?? 0),
       api.recurring().then((b) => _bills = b).catchError((_) => _bills),
+      _loadCash(api).catchError((_) {}),
+      unseenRecap().then((m) => _recapMonth = m),
       api.alerts().then((a) => _unreadAlerts = a.unread).catchError((_) => _unreadAlerts),
       api.pendingTransfers().then((p) => _transfersToConfirm = p.totalCount).catchError((_) => _transfersToConfirm ?? 0),
       AmazonService().fetch(accessToken: token).then((a) {
@@ -150,6 +155,13 @@ class V2HomeScreenState extends State<V2HomeScreen> with WidgetsBindingObserver 
     if (!mounted) return;
     setState(() {});
     _updateHomeScreen();
+  }
+
+  /// The lowest point of the next month, as Cash ahead shows it.
+  Future<void> _loadCash(AuditorApi api) async {
+    final (plan, prefs) = await (api.cashForecast(days: 30), SharedPreferences.getInstance()).wait;
+    _cashCurrency = plan.currency;
+    _lowestCash = plan.accounts.isEmpty ? null : plan.balances(plan.days, prefs.getStringList(ForecastScreen.leftOut)?.toSet() ?? const {}).reduce((a, b) => b.value < a.value ? b : a);
   }
 
   /// The app icon's badge and the Home Screen widget, which can only show what
@@ -188,16 +200,6 @@ class V2HomeScreenState extends State<V2HomeScreen> with WidgetsBindingObserver 
     final provider = context.watch<AccountsProvider>();
     final hidden = context.watch<PrivacyProvider>().hidden;
     final accounts = provider.accounts;
-    final scrub = _scrubbed;
-    final first = _series.isNotEmpty ? _series.first.value : null;
-    final shown = scrub?.value ?? (_series.isNotEmpty ? _series.last.value : null);
-    final change = (first != null && shown != null) ? shown - first : null;
-    final changePct = (change != null && first != null && first != 0) ? change / first.abs() * 100 : null;
-    final periodLabel = _periods.firstWhere((p) => p.$1 == _period).$2;
-    final headline = scrub != null
-        ? V2.money(scrub.value, hidden: hidden)
-        : (hidden ? V2.money(0, hidden: true) : (provider.netWorthFormatted ?? '—'));
-
     final upcoming = UpcomingItem.from(accounts, _bills, withinDays: 14);
     final attention = <Widget>[
       for (final a in accounts)
@@ -242,13 +244,13 @@ class V2HomeScreenState extends State<V2HomeScreen> with WidgetsBindingObserver 
       if ((_transfersToConfirm ?? 0) > 0)
         _ReviewRow(icon: Icons.swap_horiz, title: 'Transfers to confirm', count: _transfersToConfirm!, onTap: () => _open(const TransferReviewScreen())),
       if ((_uncategorized ?? 0) > 0)
-        _ReviewRow(icon: Icons.label_outline, title: 'Uncategorized, last 90 days', count: _uncategorized!, onTap: widget.onReviewUncategorized),
+        _ReviewRow(icon: Icons.label_outline, title: 'Uncategorized, last 90 days', count: _uncategorized!, onTap: () => _open(const SortScreen())),
     ];
 
     return Scaffold(
       body: SafeArea(
         bottom: false,
-        child: RefreshIndicator(
+        child: RefreshIndicator.adaptive(
           onRefresh: () => refresh(forceBankSync: true),
           child: ListView(
             controller: _scroll,
@@ -267,34 +269,17 @@ class V2HomeScreenState extends State<V2HomeScreen> with WidgetsBindingObserver 
                   ),
                 ),
               ),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 4),
-                child: V2AnimatedText(
-                  scrub != null ? DateFormat.yMMMd().format(scrub.date) : 'Net worth · ${_freshness(provider)}',
-                  style: TextStyle(fontSize: 13, color: V2.subtle(context)),
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(4, 2, 4, 0),
-                child: Text(headline, style: const TextStyle(fontSize: 40, fontWeight: FontWeight.w700, letterSpacing: -0.5, fontFeatures: V2.tabular)),
-              ),
-              SizedBox(
-                height: 24,
-                child: change == null
-                    ? null
-                    : Padding(
-                        padding: const EdgeInsets.fromLTRB(4, 2, 4, 0),
-                        child: Text.rich(TextSpan(children: [
-                          TextSpan(
-                            text: '${change >= 0 ? '▲' : '▼'} ${V2.money(change.abs(), hidden: hidden, decimals: 0)}${changePct == null ? '' : ' (${changePct.abs().toStringAsFixed(1)}%)'}',
-                            style: TextStyle(color: change >= 0 ? V2.green(context) : V2.red(context), fontWeight: FontWeight.w500),
-                          ),
-                          TextSpan(text: scrub != null ? '  since ${DateFormat.MMMd().format(_series.first.date)}' : '  $periodLabel', style: TextStyle(color: V2.subtle(context))),
-                        ])),
-                      ),
+              _NetWorth(
+                scrubbed: _scrubbed,
+                series: _series,
+                total: provider.netWorthFormatted,
+                period: _periods.firstWhere((p) => p.$1 == _period).$2,
+                hidden: hidden,
+                status: _bankSyncing ? 'Checking banks…' : (provider.isRefreshing ? 'Updating…' : null),
+                updated: provider.lastUpdated,
               ),
               const SizedBox(height: 8),
-              V2LineChart(points: _series, height: 190, onScrub: (p) => setState(() => _scrubbed = p)),
+              V2LineChart(points: _series, height: 190, label: 'Net worth', onScrub: (p) => _scrubbed.value = p),
               const SizedBox(height: 12),
               V2Chips<String>(options: _periods, selected: _period, onSelected: _selectPeriod),
               AnimatedSize(
@@ -302,17 +287,22 @@ class V2HomeScreenState extends State<V2HomeScreen> with WidgetsBindingObserver 
                 curve: V2.ease,
                 alignment: Alignment.topCenter,
                 child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                  if (_recapMonth != null) ...[
+                    const SizedBox(height: 14),
+                    V2FadeIn(child: _RecapCard(month: _recapMonth!, onTap: () => Navigator.push(context, recapRoute(month: _recapMonth)).then((_) => refresh()))),
+                  ],
                   if (attention.isNotEmpty) ...[
                     const V2Section('Needs attention'),
                     for (final (i, w) in attention.indexed)
                       Padding(padding: const EdgeInsets.only(bottom: 8), child: V2FadeIn(delay: Duration(milliseconds: 40 * i), child: w)),
                   ],
-                  if (upcoming.any((u) => u.days >= 0)) ...[
+                  if (upcoming.any((u) => u.days >= 0) || _lowestCash != null) ...[
                     V2Section('Coming up', action: 'All bills', onAction: () => _open(const BillsScreen())),
                     V2FadeIn(
                       child: V2Group(children: [
                         for (final u in upcoming.where((u) => u.days >= 0).take(4))
                           UpcomingRow(item: u, hidden: hidden, onTap: () => _open(u.account != null ? V2AccountScreen(account: u.account!) : const BillsScreen())),
+                        if (_lowestCash != null) _CashRow(lowest: _lowestCash!, currency: _cashCurrency, hidden: hidden, onTap: () => _open(const ForecastScreen())),
                       ]),
                     ),
                   ],
@@ -346,17 +336,6 @@ class V2HomeScreenState extends State<V2HomeScreen> with WidgetsBindingObserver 
     );
   }
 
-  String _freshness(AccountsProvider p) {
-    if (_bankSyncing) return 'Checking banks…';
-    if (p.isRefreshing) return 'Updating…';
-    final u = p.lastUpdated;
-    if (u == null) return 'Saved balances';
-    final m = DateTime.now().difference(u).inMinutes;
-    if (m < 1) return 'Updated just now';
-    if (m < 60) return 'Updated $m min ago';
-    return 'Updated ${m ~/ 60} h ago';
-  }
-
   Widget _accountGroups(List<Account> accounts, bool hidden) {
     final groups = <String, List<Account>>{};
     for (final a in accounts) {
@@ -386,38 +365,43 @@ class V2HomeScreenState extends State<V2HomeScreen> with WidgetsBindingObserver 
                 Text('${list.length} account${list.length == 1 ? '' : 's'}', style: TextStyle(fontSize: 12.5, color: V2.subtle(context))),
               ]),
             ),
-            V2AnimatedText(V2.money(liability ? -total.abs() : total, hidden: hidden, decimals: 0),
+            V2RollingText(V2.money(liability ? -total.abs() : total, hidden: hidden, decimals: 0),
                 style: TextStyle(fontSize: 15, fontWeight: FontWeight.w500, fontFeatures: V2.tabular, color: liability ? V2.red(context) : null)),
             const SizedBox(width: 4),
             AnimatedRotation(turns: open ? 0.5 : 0, duration: V2Motion.of(context, V2.medium), curve: V2.ease, child: Icon(Icons.expand_more, size: 20, color: V2.subtle(context))),
           ]),
         ),
-        AnimatedSize(
-          duration: V2Motion.of(context, V2.medium),
-          curve: V2.ease,
-          alignment: Alignment.topCenter,
-          child: !open
-              ? const SizedBox(width: double.infinity)
-              : Column(children: [
-                  for (final a in list)
-                    V2Row(
-                      onTap: () => _open(V2AccountScreen(account: a)),
-                      padding: const EdgeInsets.fromLTRB(62, 9, 14, 9),
-                      child: Row(children: [
-                        Expanded(
-                          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                            Text(a.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 14.5)),
-                            Text([if (a.institutionName != null) a.institutionName!, if (a.excludeFromNetWorth) 'Not in net worth'].join(' · '),
-                                style: TextStyle(fontSize: 12, color: V2.subtle(context))),
-                          ]),
-                        ),
-                        Text(V2.money(a.balanceAsDouble, currency: a.currency, hidden: hidden),
-                            style: TextStyle(fontSize: 14.5, fontFeatures: V2.tabular, color: a.excludeFromNetWorth ? V2.subtle(context) : null)),
-                        const SizedBox(width: 2),
-                        Icon(Icons.chevron_right, size: 18, color: V2.subtle(context)),
-                      ]),
-                    ),
+        V2Expand(
+          open: open,
+          builder: (context) => Column(children: [
+            if (type == 'investment')
+              V2Row(
+                onTap: () => _open(const InvestmentsScreen()),
+                padding: const EdgeInsets.fromLTRB(62, 11, 14, 11),
+                child: Row(children: [
+                  Expanded(child: Text('All holdings together', style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w600, color: V2.readable(V2.accent(context), V2.card(context))))),
+                  Icon(Icons.chevron_right, size: 18, color: V2.subtle(context)),
                 ]),
+              ),
+            for (final a in list)
+              V2Row(
+                onTap: () => _open(V2AccountScreen(account: a)),
+                padding: const EdgeInsets.fromLTRB(62, 9, 14, 9),
+                child: Row(children: [
+                  Expanded(
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Text(a.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 14.5)),
+                      Text([if (a.institutionName != null) a.institutionName!, if (a.excludeFromNetWorth) 'Not in net worth'].join(' · '),
+                          style: TextStyle(fontSize: 12, color: V2.subtle(context))),
+                    ]),
+                  ),
+                  Text(V2.money(a.balanceAsDouble, currency: a.currency, hidden: hidden),
+                      style: TextStyle(fontSize: 14.5, fontFeatures: V2.tabular, color: a.excludeFromNetWorth ? V2.subtle(context) : null)),
+                  const SizedBox(width: 2),
+                  Icon(Icons.chevron_right, size: 18, color: V2.subtle(context)),
+                ]),
+              ),
+          ]),
         ),
       ]));
     }
@@ -434,6 +418,153 @@ class V2HomeScreenState extends State<V2HomeScreen> with WidgetsBindingObserver 
         'vehicle' => ('Vehicles', Icons.directions_car_outlined, const Color(0xFF0E7490)),
         _ => (fallback, Icons.account_balance_wallet_outlined, const Color(0xFF6E6E73)),
       };
+}
+
+/// The headline over the chart. It follows a finger on the chart by itself,
+/// so nothing else on Home rebuilds while it does.
+class _NetWorth extends StatelessWidget {
+  const _NetWorth({required this.scrubbed, required this.series, required this.total, required this.period, required this.hidden, this.status, this.updated});
+  final ValueNotifier<SeriesPoint?> scrubbed;
+  final List<SeriesPoint> series;
+  final String? total;
+  final String period;
+  final bool hidden;
+
+  /// What is happening right now, instead of how old the numbers are.
+  final String? status;
+  final DateTime? updated;
+
+  @override
+  Widget build(BuildContext context) => ValueListenableBuilder(
+        valueListenable: scrubbed,
+        builder: (context, at, _) {
+          final first = series.firstOrNull?.value;
+          final shown = at?.value ?? series.lastOrNull?.value;
+          final change = first != null && shown != null ? shown - first : null;
+          final percent = change != null && first != 0 ? ' (${(change / first!.abs() * 100).abs().toStringAsFixed(1)}%)' : '';
+          final small = TextStyle(fontSize: 13, color: V2.subtle(context));
+          return Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 4),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              at != null ? Text(DateFormat.yMMMd().format(at.date), style: small) : _Freshness(status: status, updated: updated, style: small),
+              const SizedBox(height: 2),
+              V2RollingText(
+                at != null ? V2.money(at.value, hidden: hidden) : (hidden ? V2.money(0, hidden: true) : (total ?? '—')),
+                still: at != null,
+                style: const TextStyle(fontSize: 40, fontWeight: FontWeight.w700, letterSpacing: -0.5, fontFeatures: V2.tabular),
+              ),
+              SizedBox(
+                height: 24,
+                child: change == null
+                    ? null
+                    : Padding(
+                        padding: const EdgeInsets.only(top: 2),
+                        child: Text.rich(TextSpan(children: [
+                          TextSpan(
+                            text: '${change >= 0 ? '▲' : '▼'} ${V2.money(change.abs(), hidden: hidden, decimals: 0)}$percent',
+                            style: TextStyle(color: change >= 0 ? V2.green(context) : V2.red(context), fontWeight: FontWeight.w500),
+                          ),
+                          TextSpan(text: at != null ? '  since ${DateFormat.MMMd().format(series.first.date)}' : '  $period', style: TextStyle(color: V2.subtle(context))),
+                        ])),
+                      ),
+              ),
+            ]),
+          );
+        },
+      );
+}
+
+/// "Net worth · Updated 3 min ago", kept true by its own clock.
+class _Freshness extends StatefulWidget {
+  const _Freshness({required this.style, this.status, this.updated});
+  final TextStyle style;
+  final String? status;
+  final DateTime? updated;
+
+  @override
+  State<_Freshness> createState() => _FreshnessState();
+}
+
+class _FreshnessState extends State<_Freshness> {
+  late final Timer _tick = Timer.periodic(const Duration(seconds: 30), (_) => setState(() {}));
+
+  @override
+  void initState() {
+    super.initState();
+    _tick;
+  }
+
+  @override
+  void dispose() {
+    _tick.cancel();
+    super.dispose();
+  }
+
+  String get _age {
+    final updated = widget.updated;
+    if (updated == null) return 'Saved balances';
+    final minutes = DateTime.now().difference(updated).inMinutes;
+    if (minutes < 1) return 'Updated just now';
+    return minutes < 60 ? 'Updated $minutes min ago' : 'Updated ${minutes ~/ 60} h ago';
+  }
+
+  @override
+  Widget build(BuildContext context) => V2AnimatedText('Net worth · ${widget.status ?? _age}', style: widget.style);
+}
+
+class _RecapCard extends StatelessWidget {
+  const _RecapCard({required this.month, required this.onTap});
+  final DateTime month;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => V2Pressable(
+        onTap: onTap,
+        child: Container(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(borderRadius: BorderRadius.circular(V2.radius), gradient: const LinearGradient(colors: [Color(0xFF0B5E57), Color(0xFF3B3A9E)])),
+          child: Row(children: [
+            const Icon(Icons.auto_stories_outlined, color: Colors.white),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text('Your ${DateFormat.MMMM().format(month)} recap', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: Colors.white)),
+                const Text('Where the money went, in a minute', style: TextStyle(fontSize: 13, color: Colors.white)),
+              ]),
+            ),
+            const Icon(Icons.chevron_right, size: 20, color: Colors.white),
+          ]),
+        ),
+      );
+}
+
+class _CashRow extends StatelessWidget {
+  const _CashRow({required this.lowest, required this.currency, required this.hidden, required this.onTap});
+  final SeriesPoint lowest;
+  final String currency;
+  final bool hidden;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final short = lowest.value < 0;
+    return V2Row(
+      onTap: onTap,
+      child: Row(children: [
+        Container(width: 36, height: 36, decoration: BoxDecoration(color: V2.separator(context), borderRadius: BorderRadius.circular(10)), child: Icon(Icons.show_chart, size: 20, color: short ? V2.red(context) : V2.subtle(context))),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            const Text('Cash ahead', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w500)),
+            Text('Lowest ${V2.dayLabel(lowest.date) == 'Today' ? 'today' : DateFormat.MMMd().format(lowest.date)}, before daily spending', style: TextStyle(fontSize: 12.5, color: V2.subtle(context))),
+          ]),
+        ),
+        Text(V2.money(lowest.value, currency: currency, hidden: hidden, decimals: 0), style: TextStyle(fontSize: 15, fontWeight: FontWeight.w500, fontFeatures: V2.tabular, color: short ? V2.red(context) : null)),
+        const SizedBox(width: 2),
+        Icon(Icons.chevron_right, size: 18, color: V2.subtle(context)),
+      ]),
+    );
+  }
 }
 
 class _AttentionTile extends StatelessWidget {

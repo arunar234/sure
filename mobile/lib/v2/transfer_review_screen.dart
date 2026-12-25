@@ -94,7 +94,7 @@ class _TransferReviewScreenState extends State<TransferReviewScreen> {
     final items = _items;
     return Scaffold(
       appBar: AppBar(title: const Text('Transfers to confirm')),
-      body: RefreshIndicator(
+      body: RefreshIndicator.adaptive(
         onRefresh: _load,
         child: ListView(
           physics: const AlwaysScrollableScrollPhysics(),

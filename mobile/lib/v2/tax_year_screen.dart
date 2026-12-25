@@ -101,7 +101,7 @@ class _TaxYearScreenState extends State<TaxYearScreen> with ApiAccess {
 
     return Scaffold(
       appBar: AppBar(title: const Text('Tax year')),
-      body: RefreshIndicator(
+      body: RefreshIndicator.adaptive(
         onRefresh: _load,
         child: ListView(
           physics: const AlwaysScrollableScrollPhysics(),

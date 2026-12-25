@@ -111,7 +111,7 @@ class _AlertsScreenState extends State<AlertsScreen> with ApiAccess {
           },
         ),
       ]),
-      body: RefreshIndicator(
+      body: RefreshIndicator.adaptive(
         onRefresh: _load,
         child: ListView(
           physics: const AlwaysScrollableScrollPhysics(),

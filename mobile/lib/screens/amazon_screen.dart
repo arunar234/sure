@@ -134,7 +134,7 @@ class _AmazonScreenState extends State<AmazonScreen> {
               label: Text(l.amazonSync),
             )
           : null,
-      body: RefreshIndicator(
+      body: RefreshIndicator.adaptive(
         onRefresh: _load,
         child: _body(context, data),
       ),
