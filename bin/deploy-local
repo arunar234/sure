@@ -1,0 +1,23 @@
+#!/bin/sh
+# Deploys this checkout to the server running on this machine: backs up,
+# builds the image, restarts, and waits until it answers. Stops at the first
+# problem, so a failed backup never lets a migration run.
+set -e
+cd "$(dirname "$0")/.."
+
+docker compose run --rm backup create
+
+# Release builds write this file. Without it the app can't record its version,
+# and backups refuse to run.
+echo "0.0.0-dev.$(git rev-parse --short HEAD)" > .sure-version
+
+docker compose build web
+docker compose --profile backup up -d
+
+tries=0
+until curl -fsS -o /dev/null "http://localhost:${PORT:-3000}/up"; do
+  tries=$((tries + 1))
+  [ "$tries" -lt 60 ] || { echo "The server didn't come back. See: docker compose logs web" >&2; exit 1; }
+  sleep 3
+done
+echo "Deployed $(cat .sure-version)"
