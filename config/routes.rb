@@ -924,6 +924,10 @@ Rails.application.routes.draw do
       resources :stock_vests, only: [ :index, :create, :update, :destroy ] do
         post :project, on: :collection
       end
+      resource :portfolio, only: :show
+      resource :cash_forecast, only: :show
+      resources :recaps, only: :show
+      resource :categorization, only: %i[show create destroy]
       resources :tax_years, only: :show do
         get :export, on: :member
       end

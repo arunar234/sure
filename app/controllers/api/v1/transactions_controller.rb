@@ -284,6 +284,15 @@ class Api::V1::TransactionsController < Api::V1::BaseController
         query = query.where("entries.amount <= ?", max_amount)
       end
 
+      # Size whichever way the money went, unlike the signed min/max above
+      if params[:amount_over].present?
+        query = query.where("ABS(entries.amount) >= ?", params[:amount_over].to_d)
+      end
+
+      if params[:amount_under].present?
+        query = query.where("ABS(entries.amount) <= ?", params[:amount_under].to_d)
+      end
+
       # Tag filtering
       if params[:tag_ids].present?
         tag_ids = Array(params[:tag_ids])

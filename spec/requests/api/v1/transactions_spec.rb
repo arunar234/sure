@@ -111,6 +111,10 @@ RSpec.describe 'API V1 Transactions', type: :request do
                 description: 'Filter by minimum amount'
       parameter name: :max_amount, in: :query, type: :number, required: false,
                 description: 'Filter by maximum amount'
+      parameter name: :amount_over, in: :query, type: :number, required: false,
+                description: 'At least this size, whichever way the money went'
+      parameter name: :amount_under, in: :query, type: :number, required: false,
+                description: 'At most this size, whichever way the money went'
       parameter name: :type, in: :query, required: false,
                 description: 'Filter by transaction type',
                 schema: { type: :string, enum: %w[income expense] }

@@ -2050,6 +2050,124 @@ RSpec.configure do |config|
               }
             }
           },
+          AmountChange: {
+            type: :object,
+            nullable: true,
+            required: %w[amount percent],
+            properties: {
+              amount: { type: :number },
+              percent: { type: :number, nullable: true, description: 'Null when there was nothing to start from' }
+            }
+          },
+          PortfolioPosition: {
+            type: :object,
+            required: %w[security_id ticker name kind qty value weight cost_incomplete accounts],
+            properties: {
+              security_id: { type: :string, format: :uuid },
+              ticker: { type: :string },
+              name: { type: :string, nullable: true },
+              kind: { type: :string, enum: %w[standard cash crypto] },
+              qty: { type: :number },
+              price: { type: :number, nullable: true },
+              value: { type: :number },
+              weight: { type: :number, description: 'Percent of everything invested' },
+              avg_cost: { type: :number, nullable: true },
+              gain: { '$ref' => '#/components/schemas/AmountChange' },
+              day: { '$ref' => '#/components/schemas/AmountChange' },
+              cost_incomplete: { type: :boolean, description: 'Some shares have no known cost, so gain leaves them out' },
+              accounts: { type: :array, items: { type: :object, required: %w[id name qty value currency], properties: { id: { type: :string, format: :uuid }, name: { type: :string }, qty: { type: :number }, value: { type: :number }, currency: { type: :string } } } }
+            }
+          },
+          Portfolio: {
+            type: :object,
+            required: %w[currency value cash positions accounts not_counted],
+            properties: {
+              currency: { type: :string },
+              value: { type: :number },
+              cash: { type: :number },
+              gain: { '$ref' => '#/components/schemas/AmountChange' },
+              day: { '$ref' => '#/components/schemas/AmountChange' },
+              as_of: { type: :string, format: :date, nullable: true },
+              positions: { type: :array, items: { '$ref' => '#/components/schemas/PortfolioPosition' }, description: 'Largest first, each security added up across accounts' },
+              accounts: { type: :array, items: { type: :object, properties: { id: { type: :string, format: :uuid }, name: { type: :string }, value: { type: :number }, weight: { type: :number } } } },
+              not_counted: { type: :array, items: { type: :object, properties: { id: { type: :string, format: :uuid }, name: { type: :string }, value: { type: :number }, currency: { type: :string } } }, description: 'Invested accounts left out of the total, such as unvested shares' }
+            }
+          },
+          CashForecastEvent: {
+            type: :object,
+            required: %w[key date name amount kind],
+            properties: {
+              key: { type: :string, description: 'The same for every repeat of one thing' },
+              date: { type: :string, format: :date },
+              name: { type: :string },
+              amount: { type: :number, description: 'Positive is money in' },
+              kind: { type: :string, enum: %w[card bill pattern], description: 'pattern: noticed because it has been repeating' },
+              account_id: { type: :string, format: :uuid, nullable: true },
+              logo_url: { type: :string, nullable: true },
+              seen: { type: :integer, nullable: true },
+              last_date: { type: :string, format: :date, nullable: true }
+            }
+          },
+          CashForecast: {
+            type: :object,
+            required: %w[currency today days balance accounts events cards_without_bill],
+            properties: {
+              currency: { type: :string },
+              today: { type: :string, format: :date },
+              days: { type: :integer, minimum: 7, maximum: 90 },
+              balance: { type: :number, description: 'What the cash accounts hold today' },
+              accounts: { type: :array, items: { type: :object, properties: { id: { type: :string, format: :uuid }, name: { type: :string }, balance: { type: :number }, currency: { type: :string } } } },
+              events: { type: :array, items: { '$ref' => '#/components/schemas/CashForecastEvent' } },
+              cards_without_bill: { type: :array, items: { type: :string }, description: 'Cards that owe money but whose bank does not share the bill' }
+            }
+          },
+          MonthlyRecap: {
+            type: :object,
+            required: %w[month finished first_month currency income spent saved previous_spent purchases categories biggest quiet_days unconfirmed_transfers unsorted],
+            properties: {
+              month: { type: :string, format: :date },
+              finished: { type: :boolean },
+              first_month: { type: :string, format: :date, description: 'The earliest month with something to tell' },
+              currency: { type: :string },
+              income: { type: :number },
+              spent: { type: :number },
+              saved: { type: :number },
+              previous_spent: { type: :number, description: 'The month before, up to the same day when this one is not over' },
+              normal_spent: { type: :number, nullable: true },
+              purchases: { type: :integer },
+              categories: { type: :array, items: { type: :object, properties: { id: { type: :string, format: :uuid, nullable: true }, name: { type: :string }, color: { type: :string }, total: { type: :number }, normal: { type: :number, nullable: true } } } },
+              biggest: { type: :array, items: { type: :object, properties: { transaction_id: { type: :string, format: :uuid }, name: { type: :string }, logo_url: { type: :string, nullable: true }, amount: { type: :number }, date: { type: :string, format: :date }, account: { type: :string } } } },
+              favorite: { type: :object, nullable: true, description: 'The place visited most, when that was at least three times', properties: { name: { type: :string }, logo_url: { type: :string, nullable: true }, count: { type: :integer }, total: { type: :number } } },
+              busiest_day: { type: :object, nullable: true, properties: { date: { type: :string, format: :date }, total: { type: :number } } },
+              quiet_days: { type: :integer, description: 'Days without a purchase' },
+              net_worth: { type: :object, nullable: true, properties: { start: { type: :number }, end: { type: :number }, values: { type: :array, items: { type: :object, properties: { date: { type: :string, format: :date }, value: { type: :number } } } } } },
+              unconfirmed_transfers: { type: :integer, description: 'Matched transfers that still count as spending' },
+              unsorted: { type: :object, required: %w[count total], properties: { count: { type: :integer }, total: { type: :number } } }
+            }
+          },
+          CategorizationGroup: {
+            type: :object,
+            required: %w[name type count currency total transaction_ids latest],
+            properties: {
+              name: { type: :string },
+              type: { type: :string, enum: %w[income expense] },
+              logo_url: { type: :string, nullable: true },
+              count: { type: :integer },
+              currency: { type: :string },
+              total: { type: :number },
+              transaction_ids: { type: :array, items: { type: :string, format: :uuid } },
+              latest: { type: :array, items: { type: :object, properties: { date: { type: :string, format: :date }, name: { type: :string }, amount: { type: :number }, account: { type: :string } } } }
+            }
+          },
+          CategorizationQueue: {
+            type: :object,
+            required: %w[remaining frequent_category_ids groups],
+            properties: {
+              remaining: { type: :integer, description: 'Transactions without a category' },
+              frequent_category_ids: { type: :array, items: { type: :string, format: :uuid } },
+              groups: { type: :array, items: { '$ref' => '#/components/schemas/CategorizationGroup' } }
+            }
+          },
           BalanceSheet: {
             type: :object,
             required: %w[currency net_worth assets liabilities],
