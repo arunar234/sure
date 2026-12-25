@@ -69,6 +69,25 @@ class _TransferReviewScreenState extends State<TransferReviewScreen> {
     }
   }
 
+  /// Confirms every pair listed, stopping at the first that fails.
+  Future<bool> _confirmAll() async {
+    final messenger = ScaffoldMessenger.of(context);
+    final api = await _api();
+    if (api == null) return false;
+    for (final t in [..._items!]) {
+      try {
+        await api.decideTransfer(t.id, confirm: true);
+      } catch (_) {
+        messenger.showSnackBar(const SnackBar(content: Text("Couldn't confirm them all. The ones left are still listed.")));
+        return false;
+      }
+      if (!mounted) return false;
+      setState(() => _items!.removeWhere((x) => x.id == t.id));
+    }
+    await _load(); // the server lists 100 at a time
+    return true;
+  }
+
   @override
   Widget build(BuildContext context) {
     final hidden = context.watch<PrivacyProvider>().hidden;
@@ -89,6 +108,11 @@ class _TransferReviewScreenState extends State<TransferReviewScreen> {
             if (_error != null) V2Message(_error!, isError: true),
             if (items == null && _error == null) const V2Skeleton(rows: 3),
             if (items != null && items.isEmpty) const V2Message('All caught up.'),
+            if (items != null && items.length > 2)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 14),
+                child: V2ProgressButton(label: 'Confirm all ${items.length}', outlined: true, onPressed: _confirmAll),
+              ),
             if (items != null)
               for (final (i, t) in items.indexed)
                 Padding(

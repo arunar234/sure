@@ -7,6 +7,7 @@ import 'package:provider/provider.dart';
 import '../providers/auth_provider.dart';
 import '../providers/privacy_provider.dart';
 import 'api.dart';
+import 'transfer_review_screen.dart';
 import 'ui.dart';
 
 /// A month's spending by category, each against what's usual for it.
@@ -28,6 +29,9 @@ class _SpendingScreenState extends State<SpendingScreen> {
   String? _error;
   final Set<String> _open = {};
 
+  /// Matched transfers nobody confirmed; until then they count as spending.
+  int _unconfirmed = 0;
+
   Future<AuditorApi?> _api() async {
     if (widget.api != null) return widget.api;
     final token = await context.read<AuthProvider>().getValidAccessToken();
@@ -45,6 +49,9 @@ class _SpendingScreenState extends State<SpendingScreen> {
     try {
       final api = await _api();
       if (api == null) return;
+      api.pendingTransfers().then((p) {
+        if (mounted) setState(() => _unconfirmed = p.totalCount);
+      }).catchError((_) {});
       final data = await api.spending(DateTime(_now.year, _now.month - month, 1), DateTime(_now.year, _now.month - month + 1, 0));
       if (mounted && month == _month) setState(() { _data = data; _error = null; });
     } catch (_) {
@@ -77,6 +84,30 @@ class _SpendingScreenState extends State<SpendingScreen> {
             V2Chips<int>(options: _months, selected: _month, onSelected: _select),
             const SizedBox(height: 10),
             if (_error != null) V2Message(_error!, isError: true),
+            if (_unconfirmed > 0)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 10),
+                child: V2FadeIn(
+                  child: V2Card(
+                    onTap: () async {
+                      await Navigator.push(context, MaterialPageRoute(builder: (_) => TransferReviewScreen(api: widget.api)));
+                      if (mounted) _load();
+                    },
+                    padding: const EdgeInsets.all(14),
+                    child: Row(children: [
+                      Icon(Icons.swap_horiz, color: V2.amber(context)),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                          Text('$_unconfirmed transfer${_unconfirmed == 1 ? '' : 's'} to confirm', style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
+                          Text('Until you do, card payments and moves between your accounts count as spending here.', style: TextStyle(fontSize: 13, color: V2.subtle(context))),
+                        ]),
+                      ),
+                      Icon(Icons.chevron_right, size: 18, color: V2.subtle(context)),
+                    ]),
+                  ),
+                ),
+              ),
             if (_error == null) V2Handoff(ready: d != null, placeholder: const V2Skeleton(rows: 7), child: d == null ? const SizedBox() : _body(d, hidden)),
           ],
         ),

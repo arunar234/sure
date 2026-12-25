@@ -139,4 +139,37 @@ void main() {
     expect(parts.map((p) => p['amount']), ['54.17', '30.00']);
     expect(parts.first['category_id'], 'g');
   });
+
+  testWidgets('spending points at unconfirmed transfers, and all can be confirmed at once', (tester) async {
+    final left = {'a', 'b', 'c'};
+    final api = AuditorApi(token: 't', client: MockClient((r) async {
+      if (r.url.path == '/api/v1/transfers') {
+        return http.Response(jsonEncode({
+          'transfers': [
+            for (final id in left)
+              {'id': id, 'date': '2026-12-01', 'amount': r'$1.00', 'outflow_transaction': {'name': 'Pay $id', 'account': {'name': 'Cash'}}, 'inflow_transaction': {'name': 'Paid', 'account': {'name': 'Card $id'}}},
+          ],
+          'pagination': {'total_pages': 1, 'total_count': left.length},
+        }), 200);
+      }
+      if (r.method == 'POST') {
+        left.remove(r.url.pathSegments[3]);
+        return http.Response('{}', 200);
+      }
+      return http.Response(jsonEncode({'total': '10', 'comparable': false, 'categories': []}), 200);
+    }));
+    await tester.pumpWidget(app(SpendingScreen(api: api)));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('3 transfers to confirm'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Confirm all 3'));
+    await tester.pumpAndSettle();
+    expect(left, isEmpty);
+    expect(find.text('All caught up.'), findsOneWidget);
+
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(find.textContaining('to confirm'), findsNothing);
+  });
 }
